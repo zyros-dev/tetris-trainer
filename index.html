@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stack trainer</title>
+<meta name="claude:search" content="A falling-block stacking game that teaches as you play. You pick a goal and play; now and then it pauses, shows a short animated lesson, has you practise until you pass, then returns you to the same game. Minimal plum or white screen with a folding side panel, progress bars and settings.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <button id="goalBtn" class="quiet"></button>
+  <nav>
+    <button id="pauseBtn" class="quiet">Pause</button>
+    <button id="progressBtn" class="quiet">Progress</button>
+    <button id="settingsBtn" class="quiet">Settings</button>
+  </nav>
+</header>
+<main id="main">
+  <section id="stage" aria-label="Game">
+    <div id="table">
+      <div id="holdBox"><span>Hold</span><canvas id="hold"></canvas></div>
+      <div id="boardBox"><canvas id="board" aria-label="Game board"></canvas><p id="veil" hidden></p></div>
+      <div id="nextBox"><span>Next</span><canvas id="next"></canvas></div>
+    </div>
+    <div id="status" aria-live="polite"></div>
+    <div id="pad"></div>
+  </section>
+  <button id="fold" aria-controls="panel"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M3 3l6 7-6 7"/></svg></button>
+  <aside id="panel"><div id="sheet"></div></aside>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
