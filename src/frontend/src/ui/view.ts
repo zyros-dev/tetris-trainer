@@ -1,31 +1,38 @@
 // Canvas drawing. The board is always drawn in whole-pixel cells.
-import { W, H, HID, ROWS, SHAPES, cellsOf } from './engine.js';
+import { W, H, ROWS, SHAPES, cellsOf } from '../engine/game';
+import type { Board, Cell, Piece, Square, Type } from '../engine/game';
+
+export interface Flash { y: number; life: number }
+export interface Particle { x: number; y: number; vx: number; vy: number; life: number; t: Square }
+export interface BoardView {
+  board: Board; cur?: Piece | null; ghost?: Piece | null; target?: Cell[] | null; mark?: { cells: Cell[]; bad?: boolean } | null;
+  rows?: number; lip?: number; flash?: Flash[]; parts?: Particle[]; nudge?: number; clock?: number | null;
+}
 export const LIP = 2; // hidden rows shown above the board
-let css = {};
+let css: Record<string, string> = {};
 export function readColours() {
-  const s = getComputedStyle(document.documentElement), v = n => s.getPropertyValue(n).trim();
   // Resolve light-dark() through a real property, since canvas cannot.
   const probe = document.createElement('i'); document.body.append(probe);
-  const get = n => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color; };
+  const get = (n: string) => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color; };
   css = Object.fromEntries(['board', 'grid', 'ink', 'accent', 'stone', 'bad', 'I', 'J', 'L', 'O', 'S', 'T', 'Z'].map(k => [k, get('--' + k)]));
   probe.remove();
 }
-export function size(cv, w, h) {
+export function size(cv: HTMLCanvasElement, w: number, h: number) {
   const d = Math.min(3, window.devicePixelRatio || 1);
   cv.style.width = w + 'px'; cv.style.height = h + 'px';
   if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
-  const c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
+  const c = cv.getContext('2d')!; c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
   return c;
 }
-const colour = t => t === 'x' ? css.stone : css[t] || css.stone;
-function cell(c, x, y, s, t, alpha = 1) {
+const colour = (t: Square) => css[t] || css.stone;
+function cell(c: CanvasRenderingContext2D, x: number, y: number, s: number, t: Square, alpha = 1) {
   c.globalAlpha = alpha; c.fillStyle = colour(t);
   const r = Math.max(1, s * 0.14);
   c.beginPath(); c.roundRect(x + 0.5, y + 0.5, s - 1, s - 1, r); c.fill();
   c.globalAlpha = 1;
 }
 // Outline around a group of cells as one shape.
-function outline(c, cells, s, oy, stroke, width, dash = []) {
+function outline(c: CanvasRenderingContext2D, cells: Cell[], s: number, oy: number, stroke: string, width: number, dash: number[] = []) {
   const has = new Set(cells.map(String)); c.strokeStyle = stroke; c.lineWidth = width; c.setLineDash(dash); c.lineCap = 'round'; c.beginPath();
   for (const [x, y] of cells) {
     const X = x * s, Y = (y - oy) * s, i = width / 2;
@@ -36,7 +43,7 @@ function outline(c, cells, s, oy, stroke, width, dash = []) {
   }
   c.stroke(); c.setLineDash([]);
 }
-export function drawBoard(cv, s, { board, cur, ghost, target, rows = H, lip = LIP, flash = [], parts = [], nudge = 0, clock = null, mark = null }) {
+export function drawBoard(cv: HTMLCanvasElement, s: number, { board, cur, ghost, target, rows = H, lip = LIP, flash = [], parts = [], nudge = 0, clock = null, mark = null }: BoardView) {
   const oy = ROWS - rows - lip, c = size(cv, W * s, (rows + lip) * s);
   c.save(); c.translate(0, nudge);
   c.fillStyle = css.board; c.beginPath(); c.roundRect(0, lip * s, W * s, rows * s, Math.max(4, s * 0.25)); c.fill();
@@ -56,7 +63,7 @@ export function drawBoard(cv, s, { board, cur, ghost, target, rows = H, lip = LI
   if (clock !== null) { c.fillStyle = clock < 0.25 ? css.bad : css.accent; c.beginPath(); c.roundRect(0, lip * s - 8, W * s * clock, 4, 2); c.fill(); }
 }
 // Small previews. across = lay pieces out in a row (phones).
-export function drawPieces(cv, types, s, across, slots, dim = false) {
+export function drawPieces(cv: HTMLCanvasElement, types: (Type | null)[], s: number, across: boolean, slots: number, dim = false) {
   const bw = 4.2 * s, bh = (across ? 2.4 : 3) * s, c = size(cv, across ? bw * slots : bw, across ? bh : bh * slots);
   types.slice(0, slots).forEach((t, i) => {
     if (!t) return;
@@ -66,4 +73,3 @@ export function drawPieces(cv, types, s, across, slots, dim = false) {
     for (const [x, y] of cs) cell(c, ox + (x - Math.min(...xs)) * s, oy + (y - Math.min(...ys)) * s, s, t, dim ? 0.35 : 1);
   });
 }
-export { HID };

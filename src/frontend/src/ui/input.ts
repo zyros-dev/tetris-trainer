@@ -1,12 +1,17 @@
 // Keyboard and touch, with adjustable auto-repeat (DAS / ARR) and soft-drop speed.
-export const DEFAULT_KEYS = { left: 'ArrowLeft', right: 'ArrowRight', soft: 'ArrowDown', hard: 'Space', cw: 'ArrowUp', ccw: 'KeyZ', flip: 'KeyA', hold: 'KeyC' };
-export const ACTIONS = { left: 'Move left', right: 'Move right', soft: 'Soft drop', hard: 'Hard drop', cw: 'Turn right', ccw: 'Turn left', flip: 'Turn around', hold: 'Hold' };
-export const keyName = c => ({ ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Space: 'Space' })[c] || c.replace(/^(Key|Digit)/, '').replace(/(Left|Right)$/, ' $1');
+import type { Game } from '../engine/game';
+
+export type Action = 'left' | 'right' | 'soft' | 'hard' | 'cw' | 'ccw' | 'flip' | 'hold';
+export interface Handling { das: number; arr: number; sdf: number }
+export const DEFAULT_KEYS: Record<Action, string> = { left: 'ArrowLeft', right: 'ArrowRight', soft: 'ArrowDown', hard: 'Space', cw: 'ArrowUp', ccw: 'KeyZ', flip: 'KeyA', hold: 'KeyC' };
+export const ACTIONS: Record<Action, string> = { left: 'Move left', right: 'Move right', soft: 'Soft drop', hard: 'Hard drop', cw: 'Turn right', ccw: 'Turn left', flip: 'Turn around', hold: 'Hold' };
+export const keyName = (c: string) => ({ ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Space: 'Space' } as Record<string, string>)[c] || c.replace(/^(Key|Digit)/, '').replace(/(Left|Right)$/, ' $1');
 
 export class Input {
-  constructor(settings, getGame, onAct) { Object.assign(this, { settings, getGame, onAct, down: {}, dir: 0, held: 0, rep: 0 }); }
+  private down: Partial<Record<Action, boolean>> = {}; private dir = 0; private held = 0; private rep = 0;
+  constructor(private settings: Handling, private getGame: () => Game | null, private onAct: (a: Action, ok: boolean) => void) {}
   release() { this.down = {}; this.dir = 0; const g = this.getGame(); if (g) g.soft = 0; }
-  press(a) {
+  press(a: Action) {
     const g = this.getGame();
     if (!g || this.down[a]) return;
     this.down[a] = true;
@@ -16,14 +21,14 @@ export class Input {
     else if (a === 'hard') g.hardDrop(); else if (a === 'hold') ok = g.swap();
     this.onAct(a, ok);
   }
-  up(a) {
+  up(a: Action) {
     this.down[a] = false;
     if (a === 'left' || a === 'right') {
       const other = this.down.left ? -1 : this.down.right ? 1 : 0;
       if (other !== this.dir) { this.dir = other; this.held = this.rep = 0; }
     }
   }
-  tick(ms) {
+  tick(ms: number) {
     const g = this.getGame();
     if (!g) return;
     const { das, arr, sdf } = this.settings;
