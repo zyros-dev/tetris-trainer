@@ -84,7 +84,8 @@ input[type=range] { grid-column: 1 / -1; width: 100%; height: 32px; accent-color
   #main, .open #main { grid-template-columns: minmax(0, 1fr); transition: none }
   #stage { padding: 0 12px 12px; gap: 6px }
   #table { display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 0 8px }
-  #boardBox { grid-column: 1 / -1; grid-row: 2 }
+  #boardBox { grid-column: 1 / -1; grid-row: 2; justify-self: center }
+  #goalBtn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   #holdBox, #nextBox { padding: 0; gap: 0; align-items: flex-start } #nextBox { align-items: flex-end }
   #panel { position: absolute; inset: auto 0 0; max-height: 100%; border-radius: 22px 22px 0 0; translate: 0 102%; transition: translate .45s var(--ease), visibility 0s .45s; display: grid; box-shadow: 0 0 0 100vmax transparent }
   .open #panel { translate: 0 0; transition: translate .45s var(--ease) }
