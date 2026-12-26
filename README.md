@@ -29,6 +29,8 @@ Pushing to `main` publishes the site to GitHub Pages.
     go run ./tetrio -each 200 matches  # this week's Tetra League replays, evenly by rank
     go run ./tetrio -each 200 replays  # this week's Quick Play replays, evenly by rank
 
-Everything lands in `data/`, which is not committed, without names, account IDs or countries. Replays last about a week on TETR.IO. Stopped downloads carry on where they left off.
+`src/cli/tetrio/pull.sh` does the downloading unattended: it restarts what fails, packs the games to about a fifth of their size and pushes them to the `tetrio-data` branch. On another machine it picks up from that branch; `tetrio-pull.service` runs it under systemd.
+
+Everything lands in `data/`, which is not committed to this branch, without names, account IDs or countries. Replays last about a week on TETR.IO. Stopped downloads carry on where they left off.
 
 Replays come from [inoue.szy.lol](https://inoue.szy.lol/api/), an unofficial service that TETR.IO has not approved, so keep to its request to go slowly.

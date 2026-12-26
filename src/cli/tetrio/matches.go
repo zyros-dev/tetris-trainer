@@ -112,7 +112,7 @@ func matches(dir string, each int) error {
 			fmt.Printf("skipped a match: %v\n", err)
 			continue
 		}
-		if err := pack(path, game); err != nil {
+		if err := saveGame(path, game); err != nil {
 			return err
 		}
 		held[m.rank]++

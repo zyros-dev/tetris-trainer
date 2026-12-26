@@ -97,10 +97,10 @@ func saveReplay(path string, body []byte) error {
 		return errors.New("no key presses in it")
 	}
 	delete(game.Replay.Options, "username")
-	return pack(path, game)
+	return saveGame(path, game)
 }
 
-func pack(path string, game any) error {
+func saveGame(path string, game any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}

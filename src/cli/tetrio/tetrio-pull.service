@@ -1,0 +1,15 @@
+# On a machine with systemd, from the repository root:
+#   mkdir -p ~/.config/systemd/user
+#   sed "s|@REPO@|$PWD|" src/cli/tetrio/tetrio-pull.service > ~/.config/systemd/user/tetrio-pull.service
+#   systemctl --user enable --now tetrio-pull && loginctl enable-linger
+#   journalctl --user -fu tetrio-pull
+[Unit]
+Description=Download TETR.IO replays evenly across ranks
+
+[Service]
+ExecStart=@REPO@/src/cli/tetrio/pull.sh
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=default.target
