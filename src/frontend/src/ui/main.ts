@@ -24,9 +24,9 @@ import type { Flash, Particle } from './view';
 const main = byId('main', HTMLElement), table = byId('table', HTMLElement), sheet = byId('sheet', HTMLElement), statusLine = byId('status', HTMLElement), veil = byId('veil', HTMLElement);
 const board = byId('board', HTMLCanvasElement), hold = byId('hold', HTMLCanvasElement), next = byId('next', HTMLCanvasElement);
 const holdBox = byId('holdBox', HTMLElement), nextBox = byId('nextBox', HTMLElement), pad = byId('pad', HTMLElement);
-const goalBtn = byId('goalBtn', HTMLButtonElement), pauseBtn = byId('pauseBtn', HTMLButtonElement), progressBtn = byId('progressBtn', HTMLButtonElement), settingsBtn = byId('settingsBtn', HTMLButtonElement), fold = byId('fold', HTMLButtonElement);
+const goalBtn = byId('goalBtn', HTMLButtonElement), pauseBtn = byId('pauseBtn', HTMLButtonElement), progressBtn = byId('progressBtn', HTMLButtonElement), settingsBtn = byId('settingsBtn', HTMLButtonElement), fold = byId('fold', HTMLButtonElement), restartBtn = byId('restartBtn', HTMLButtonElement), themeBtn = byId('themeBtn', HTMLButtonElement);
 const root = document.documentElement;
-const narrow = matchMedia('(max-width: 820px)'), touch = matchMedia('(pointer: coarse)'), still = matchMedia('(prefers-reduced-motion: reduce)');
+const narrow = matchMedia('(max-width: 820px)'), touch = matchMedia('(pointer: coarse)'), still = matchMedia('(prefers-reduced-motion: reduce)'), darkSystem = matchMedia('(prefers-color-scheme: dark)');
 
 // ---- state
 /** choosing a goal, playing, paused for a lesson, practising, or just passed */
@@ -140,6 +140,13 @@ function practise(): void {
   drill = d; mode = 'drill'; paused = false; missNote = null;
   show(null);
 }
+/** Starts the current board or exercise again from the top. */
+function restart(): void {
+  if (mode === 'drill') { practise(); say('From the top', 600); return; }
+  if (mode !== 'play') return;
+  paused = false; sinceLesson = 0; flash = []; parts = [];
+  sendPieces(); startGame(); show(null); say('Fresh board', 600);
+}
 function noteDrill(d: Drill, passed: boolean): void {
   sync.note('drill', { skill: d.skill, level: d.level, passed, misses: d.totalMisses });
   void sync.push();
@@ -212,6 +219,7 @@ function statusHtml(): string {
 function showStatus(): void {
   goalBtn.textContent = mode === 'goal' || profile.goal === null ? 'Stack trainer' : GOALS[profile.goal].name;
   pauseBtn.hidden = mode === 'goal' || mode === 'lesson';
+  restartBtn.hidden = mode !== 'play' && mode !== 'drill';
   pauseBtn.textContent = paused ? 'Resume' : 'Pause';
   statusLine.innerHTML = statusHtml();
 }
@@ -279,7 +287,8 @@ function frame(now: number): void {
 
 // ---- events
 const CLICKS: Record<string, () => void> = {
-  practise, skip, skipDrill: skip, gotit: () => { show(null); }, reopen: () => { show('lesson'); }, fold: toggle, pauseBtn: togglePause,
+  practise, skip, skipDrill: skip, gotit: () => { show(null); }, reopen: () => { show('lesson'); }, fold: toggle, pauseBtn: togglePause, restartBtn: restart,
+  themeBtn: () => { settings.theme = isDark() ? 'light' : 'dark'; apply(); if (open && view === 'settings') render(); },
   progressBtn: () => { openView('progress'); }, settingsBtn: () => { openView('settings'); }, goalBtn: () => { if (mode !== 'goal') openView('goal'); },
 };
 document.addEventListener('click', e => {
@@ -320,6 +329,7 @@ addEventListener('keydown', e => {
   const onControl = e.target instanceof Element && e.target.closest('button, a, input') !== null;
   if (e.code === 'Escape') { if (open) close(); else if (mode !== 'lesson') togglePause(); }
   else if (e.code === 'KeyF') toggle();
+  else if (e.code === 'KeyR') restart();
   else if (e.code === 'Enter' && mode === 'lesson' && view === 'lesson' && open && !onControl) practise();
   else if (action !== undefined && (waitMs > 0 || mode === 'passed')) e.preventDefault();
 });
@@ -340,15 +350,21 @@ for (const [action, path] of PAD) {
   b.addEventListener('contextmenu', e => { e.preventDefault(); });
   pad.append(b);
 }
+const isDark = (): boolean => { const t = root.dataset['theme']; return t === 'dark' || (t !== 'light' && darkSystem.matches); };
+function recolour(): void {
+  root.classList.toggle('dark', isDark());
+  themeBtn.setAttribute('aria-label', isDark() ? 'Use light colours' : 'Use dark colours');
+  readColours();
+}
 const hostTheme = root.dataset['theme'];
 function apply(): void {
   sound.volume = settings.volume;
   const theme = settings.theme === 'auto' ? hostTheme : settings.theme;
   if (theme === undefined) delete root.dataset['theme']; else root.dataset['theme'] = theme;
-  readColours(); saveSettings(settings);
+  recolour(); saveSettings(settings);
 }
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColours);
-new MutationObserver(readColours).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+darkSystem.addEventListener('change', recolour);
+new MutationObserver(recolour).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 new ResizeObserver(layout).observe(main);
 
 apply(); layout();
