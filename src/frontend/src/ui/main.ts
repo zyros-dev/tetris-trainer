@@ -237,7 +237,9 @@ function restart(): void {
   if (screen === 'practice') { session?.reset(); paused = false; showVeil(); }
   else if (run && !run.over && beat !== 'ready') { startRun(run.test, twist); setBeat('wait', 900); showNotes(); }
 }
+const BROWSER_KEY = /^(F\d+|Tab|Shift\w+|Control\w+|Alt\w+|Meta\w+|OS\w+|ContextMenu|PrintScreen|Audio\w+|Media\w+|Browser\w+)$/;
 addEventListener('keydown', e => {
+  if (/^F(5|11|12)$/.test(e.code)) return;
   if (rebinding !== null) {
     e.preventDefault();
     if (e.code !== 'Escape' || rebinding === 'pause') {
@@ -253,7 +255,7 @@ addEventListener('keydown', e => {
   if (e.code === settings.keys.pause && beat === 'go') { e.preventDefault(); if (!e.repeat) { paused = !paused; input.release(); showVeil(); } return; }
   const action = ACTION_LIST.find(a => settings.keys[a] === e.code);
   if (action !== undefined && live()) { e.preventDefault(); if (!e.repeat) input.press(action); return; }
-  if (e.code === 'Tab' || e.code.startsWith('Shift')) return;
+  if (e.code !== settings.keys.restart && BROWSER_KEY.test(e.code)) return;
   e.preventDefault();
   if (e.repeat) return;
   if (e.code === settings.keys.restart && beat !== 'ready' && beat !== 'result') restart();
