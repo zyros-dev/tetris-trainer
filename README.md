@@ -1,4 +1,4 @@
-# Stack trainer
+# Tetris trainer
 
 A trainer for people who play TETR.IO and have hit a wall. Run 40 lines, and a skill tree fills in with grades. Tick what you want to work on, and it takes you through short puzzles: slowly with the answer shown, then on your own, then ten fast ones for a grade. Every few sets you run 40 lines again.
 
