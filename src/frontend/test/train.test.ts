@@ -35,7 +35,7 @@ function clock(times: (number | null)[], grade: 'C' | 'D' = 'D'): { s: Session; 
 }
 test('a grade needs four of the last five in time and first try', () => {
   assert.strictEqual(must(clock([3, 3, 3, 3]).got[0]).grade, 'C');
-  assert.strictEqual(must(clock([1, 1, 1, 1]).got[0]).grade, 'A');
+  assert.strictEqual(must(clock([1.2, 1.2, 1.2, 1.2]).got[0]).grade, 'A');
   assert.strictEqual(must(clock([1, 9, 1, 1, 3]).got[0]).grade, 'C');
   assert.strictEqual(clock([1, null, 1, null, 1, 1]).got.length, 0);
   assert.strictEqual(clock([3, 3, 3, 3, 3, 3], 'C').got.length, 0);
@@ -55,7 +55,7 @@ test('digging keeps rows coming and counts them', () => {
 test('suggestions follow the goal and never skip a step', () => {
   assert.deepEqual(suggest({}, 'tspins')[0], 'slot');
   assert.ok(!suggest({}, 'tspins').includes('ahead'));
-  assert.ok(!suggest({ slot: 'A' }, 'tspins').includes('slot'));
+  assert.ok(!suggest({ slot: 'S' }, 'tspins').includes('slot'));
 });
 test('saved progress survives a round trip and junk', () => {
   const p = { ...newProfile(), goal: 'tspins' as const, grades: { slot: 'B' as const }, best: { slot: 2.5 }, first: { slot: 3 }, climb: [[1, 2]] as [number, number][], at: 5 };

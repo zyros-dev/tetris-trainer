@@ -146,7 +146,8 @@ export class Game {
   }
   next(): void {
     this.fill(); this.held = false;
-    const t = this.queue.shift();
+    let t = this.queue.shift();
+    if (t === undefined && this.fixed && this.hold) { t = this.hold; this.hold = null; }
     this.fill();
     if (t) this.begin(t); else this.cur = null;
   }

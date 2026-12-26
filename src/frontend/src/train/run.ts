@@ -5,6 +5,7 @@ import { extraPresses } from '../engine/solver';
 import type { Mark, RunLog } from './profile';
 import { rubble } from './puzzles';
 import type { Rnd } from './puzzles';
+import { capped, gradeLog } from './rate';
 import { letter } from './tree';
 import type { Id, Letter } from './tree';
 
@@ -20,7 +21,7 @@ interface PieceNote { ms: number; extra: number; gap: boolean; lines: number }
 
 export class Run {
   readonly test: Test; game!: Game; over = false; ms = 0;
-  doubles = 0; triples = 0; quads = 0; dug = 0; lines = 0; toppedOut = 0;
+  doubles = 0; triples = 0; quads = 0; quadRow = 0; private row = 0; dug = 0; lines = 0; toppedOut = 0;
   readonly notes: PieceNote[] = []; readonly attack = new Attack();
   private readonly rnd: Rnd; private readonly onLock: (i: LockInfo) => void; private readonly onEnd: () => void;
   constructor(test: Test, onLock: (i: LockInfo) => void, onEnd: () => void, rnd: Rnd = Math.random) {
@@ -47,6 +48,7 @@ export class Run {
     if (i.spin === 'full' && i.lines === 2) this.doubles++;
     if (i.spin === 'full' && i.lines === 3) this.triples++;
     if (i.lines === 4) this.quads++;
+    if (i.lines > 0) { this.row = i.lines === 4 ? this.row + 1 : 0; this.quadRow = Math.max(this.quadRow, this.row); }
     this.dug += i.cleared.filter(y => i.before[y]?.includes('x') === true).length;
     this.onLock(i);
     if (this.test !== 'dig' && this.lines >= 40) { this.end(); return; }
@@ -69,15 +71,15 @@ export class Run {
     };
   }
   grades(): Partial<Record<Id, Letter>> {
-    if (this.test === 'dig') return { moving: letter(-this.dug, [-16, -10, -5]) };
-    const n = Math.max(1, this.notes.length), { doubles, triples, quads } = this, { paused, extra, gaps } = this.log(0), plain = this.lines - doubles * 2 - triples * 3;
-    const out: Partial<Record<Id, Letter>> = { gaps: letter(gaps / n, [0.02, 0.05, 0.1]), plan: letter(paused / Math.max(1, this.ms), [0.08, 0.15, 0.25]), keys: letter(extra / n, [0.05, 0.12, 0.25]) };
+    if (this.test === 'dig') return { moving: capped({ moving: letter(-this.dug, [-16, -10, -5]) }).moving ?? 'D' };
+    const { doubles, triples, quads } = this, plain = this.lines - doubles * 2 - triples * 3;
+    const out = gradeLog(this.log(0));
     if (plain >= 12) out.well = letter(1 - quads * 4 / plain, [0.25, 0.55, 0.85]);
     if (this.test === 'attack') {
       out.slot = letter(-doubles, [-6, -3, -1]);
       if (doubles >= 3) out.roof = letter(-doubles, [-10, -6, -3]);
       if (triples > 0) out.tst = letter(-triples, [-3, -2, -1]);
     }
-    return out;
+    return capped(out);
   }
 }

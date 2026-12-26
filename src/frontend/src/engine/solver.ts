@@ -102,7 +102,7 @@ function fitFlat(tops: number[], queue: Type[], from: number): Piece[] | null {
   const options: { p: Piece; next: number[]; y: number }[] = [];
   for (const { p, cols } of drops(t)) {
     const y = Math.min(...cols.map(c => (tops[c.x] ?? 0) - 1 - c.low));
-    if (cols.some(c => (tops[c.x] ?? 0) - 1 - c.low !== y)) continue;
+    if (y + Math.min(...cols.map(c => c.high)) < 0 || cols.some(c => (tops[c.x] ?? 0) - 1 - c.low !== y)) continue;
     const next = [...tops];
     for (const c of cols) next[c.x] = c.high + y;
     options.push({ p, next, y: p.y + y });
@@ -113,8 +113,16 @@ function fitFlat(tops: number[], queue: Type[], from: number): Piece[] | null {
   }
   return null;
 }
-export function noGaps(b: Board, queue: Type[]): Piece[] | null {
-  const tops = Array.from({ length: W }, (_, x) => { const y = b.findIndex(r => (r[x] ?? 0) !== 0); return y < 0 ? ROWS : y; });
+export function orders(queue: readonly Type[], hold: Type | null = null): Type[][] {
+  const [first, ...rest] = queue;
+  if (first === undefined) return hold ? [[hold]] : [[]];
+  const out = orders(rest, hold).map(o => [first, ...o]);
+  if (hold) return [...out, ...orders(rest, first).map(o => [hold, ...o])];
+  const [second, ...later] = rest;
+  return second === undefined ? out : [...out, ...orders(later, first).map(o => [second, ...o])];
+}
+export function noGaps(b: Board, queue: Type[], keepOpen = -1): Piece[] | null {
+  const tops = Array.from({ length: W }, (_, x) => { const y = b.findIndex(r => (r[x] ?? 0) !== 0); return x === keepOpen ? -99 : y < 0 ? ROWS : y; });
   const plan = fitFlat(tops, queue, 0);
   let now = b;
   return plan?.map(p => { const d = drop(now, p); now = place(now, d).board; return d; }) ?? null;

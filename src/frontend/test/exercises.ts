@@ -19,6 +19,6 @@ export function canBePassed(ids: Id[]): void {
       play(g, puzzle.keys?.[turn - 1] ?? must(ways.find(w => w.spin === 'full') ?? ways[0]).path.map(k => k[0]));
     }
     assert.deepEqual(missed, []);
-    assert.strictEqual(must(results[0]).grade, 'A');
+    assert.strictEqual(must(results[0]).grade, 'S');
   });
 }

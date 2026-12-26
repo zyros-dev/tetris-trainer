@@ -1,3 +1,3 @@
 import { canBePassed } from './exercises';
 
-canBePassed(['gaps', 'plan', 'well', 'clean', 'moving', 'deep']);
+canBePassed(['gaps', 'plan', 'six3', 'well', 'quad2', 'quad3', 'clean', 'moving', 'deep']);

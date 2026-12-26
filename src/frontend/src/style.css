@@ -30,29 +30,26 @@ nav { display: flex; gap: 24px }
 .go { background: var(--ink); color: var(--bg); font-weight: 700; font-size: 18px; padding: 14px 26px; border-radius: 4px; align-self: flex-start } .go:hover { background: var(--accent); color: var(--on) }
 .go:disabled { background: none; color: var(--soft); box-shadow: inset 0 0 0 2px var(--line); cursor: default }
 
-#page { overflow: auto; padding: 8px clamp(16px, 2.8vw, 40px) 24px }
-#tree { min-height: 100%; display: flex; flex-direction: column; justify-content: space-evenly; gap: clamp(20px, 4vh, 44px) }
+#page { overflow: auto; padding: 4px clamp(16px, 2.8vw, 40px) 12px }
+#tree { min-height: 100%; display: flex; flex-direction: column; justify-content: center; gap: clamp(14px, 2.6vh, 30px) }
 .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px } .top .link { flex: none }
-.sub { color: var(--soft); font-size: 18px } .lead { display: grid; gap: 10px; align-content: start } .lead .row { margin-top: 10px }
+.sub { color: var(--soft); font-size: 18px } .lead { display: grid; gap: 10px; align-content: start } .lead .row { margin-top: 4px }
 .climb { width: min(340px, 100%); flex: none; display: grid; gap: 6px } .climb h2 { font-size: 19px } .climb ul { list-style: none; margin: 0; padding: 0; color: var(--soft); font-size: 16px } .climb b { color: var(--ink) }
 .line { width: 100%; fill: none; stroke: var(--line); stroke-width: 2 } .line .up { stroke: var(--accent); stroke-width: 4; stroke-linejoin: round } .line circle { fill: var(--accent); stroke: none }
-.branches { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); align-items: start }
-.branch { grid-column: span var(--span); position: relative; padding: 38px 14px 0 0 }
-.branch::before { content: ""; position: absolute; top: 0; left: 14px; right: -14px; height: 24px; border: solid var(--ink); border-width: 4px 0 0 4px }
-.branch:last-child::before { right: auto; width: 4px; border-width: 0; background: var(--ink) }
-.branch .pic { width: min(100%, 118px); height: 52px; margin-left: 14px; display: block; object-fit: contain }
-.branch h2 { margin: 8px 0 0 14px }
-.cols { display: grid; grid-template-columns: repeat(var(--span), minmax(0, 1fr)); margin-top: 12px; align-items: start }
-.col { position: relative; padding-top: 34px; display: grid; gap: 10px; align-content: start }
-.col::before { content: ""; position: absolute; left: 14px; top: 0; bottom: 20px; width: 4px; background: var(--ink) }
-.many .col::after { content: ""; position: absolute; left: 14px; right: -14px; top: 0; border-top: 4px solid var(--ink) } .many .col:last-child::after { right: auto; width: 4px }
-.col h3 { position: absolute; left: 32px; top: 9px; font-size: 16px }
-.many .col { padding-top: 46px }
-.node { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; align-items: center; line-height: 1.15; font-size: 16px; padding-right: 8px }
+.tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) }
+.tab { display: grid; gap: 6px; justify-items: start; align-content: end; text-align: left; padding: 10px 16px; color: var(--soft); font-size: 15px; line-height: 1.2 } .tab strong { font-size: 20px; color: var(--ink) } .tab .pic { width: 84px; height: 36px; object-fit: contain }
+.tab[aria-pressed=true] { background: var(--board) } .tab:hover strong { text-decoration: underline; text-underline-offset: 4px }
+.ladder { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px } .ladder i { height: 8px; background: linear-gradient(to right, var(--accent) var(--full), var(--line) var(--full)) }
+.open { background: var(--board); padding: 16px 16px 12px; display: grid; gap: 12px; min-height: 322px; align-content: space-between; margin-top: calc(-1 * clamp(14px, 2.6vh, 30px)) } .open > .sub { font-size: 15px }
+.cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; align-items: start }
+.col { position: relative; display: grid; gap: 8px; align-content: start } .col h3 { font-size: 18px; margin-bottom: 2px }
+.col .node + .node::before { content: ""; position: absolute; left: 14px; top: -8px; height: 8px; width: 4px; background: var(--ink) }
+.node { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; align-items: center; line-height: 1.15; font-size: 17px; text-align: left } .node > span { display: grid; gap: 4px } .node strong { font-weight: 500 } .node small { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--soft) }
+.sets { display: flex; gap: 2px; width: 112px } .sets i { flex: 1; height: 6px; background: var(--line) } .sets .on { background: var(--accent) }
 .node b { width: 32px; height: 32px; display: grid; place-items: center; background: var(--bg); box-shadow: inset 0 0 0 4px var(--ink); font-weight: 900; font-size: 17px }
-.node .gA, .node .gB { background: var(--ink); color: var(--bg) } .node .gC, .node .gD { background: var(--warm); box-shadow: none; color: var(--on) }
-.node:hover span { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px }
-.node.on b { outline: 4px solid var(--accent); outline-offset: 0 } .node.on span { font-weight: 700 }
+.node .gS { background: var(--accent); color: var(--on); box-shadow: none } .node .gA, .node .gB { background: var(--ink); color: var(--bg) } .node .gC, .node .gD { background: var(--warm); box-shadow: none; color: var(--on) }
+.node:hover strong { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px }
+.node.on b { outline: 4px solid var(--accent); outline-offset: 0 } .node.on strong { font-weight: 700 }
 b svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 3 }
 aside { display: flex; flex-direction: column; gap: 14px }
 
@@ -76,10 +73,10 @@ header { grid-area: 1 / 1; z-index: 1; pointer-events: none } header > * { point
 #notes .attack { font-size: 22px } .attack strong { font-size: 60px; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums } .hit { min-height: 1.5em } .hit b { color: var(--accent) }
 .phase { display: grid; gap: 6px; margin-top: 18px } .phase h2 { font-size: 26px } #notes .bad { color: var(--bad); font-weight: 700 }
 .dots { display: grid; grid-template-columns: repeat(10, 22px); gap: 6px; margin: 4px 0 } .dots i { width: 22px; height: 22px; box-shadow: inset 0 0 0 3px var(--ink) } .dots .on { background: var(--ink) } .dots .now { background: var(--gold) } .marks .good { background: var(--ink) } .marks .slow { background: linear-gradient(to top, var(--ink) 45%, transparent 45%) } .marks .miss { background: var(--bad); box-shadow: none } .phase .bad { min-height: 1.5em } .last { font-variant-numeric: tabular-nums } .phase .link { justify-self: start }
-#veil .grade { width: 92px; height: 92px; display: grid; place-items: center; font-size: 60px; font-weight: 900; line-height: 1; background: var(--ink); color: var(--bg) } #veil .gC, #veil .gD { background: var(--warm); color: var(--on) }
+#veil .grade { width: 92px; height: 92px; display: grid; place-items: center; font-size: 60px; font-weight: 900; line-height: 1; background: var(--ink); color: var(--bg) } #veil .gS { background: var(--accent); color: var(--on) } #veil .gC, #veil .gD { background: var(--warm); color: var(--on) }
 .steps { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; min-height: 178px; align-content: start } .steps li { display: grid; grid-template-columns: 72px 24px 1fr; justify-content: start; align-items: center; gap: 12px; font-weight: 700 } .steps svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.5 }
 kbd { font: inherit; font-weight: 900; min-width: 46px; height: 38px; padding: 0 8px; display: grid; place-items: center; box-shadow: inset 0 0 0 3px var(--ink), inset 0 -6px 0 0 var(--ink); padding-bottom: 4px } .steps .done { color: var(--soft); opacity: .55 }
-.node.up b { outline: 4px solid var(--accent) } .node.up span { font-weight: 700 } .node:disabled { color: var(--soft); cursor: default }
+.node.up b { outline: 4px solid var(--accent) } .node.up strong { font-weight: 700 } .node:disabled { color: var(--soft); cursor: default }
 #fold { position: absolute; right: 12px; top: 50%; width: 36px; height: 60px; display: grid; place-items: center; color: var(--soft); z-index: 1 } #fold svg { width: 12px; fill: none; stroke: currentColor; stroke-width: 2.5 } .folded #fold svg { rotate: 180deg }
 #pad { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 12px 12px } #pad button { height: 52px; display: grid; place-items: center; text-align: center; background: var(--board); font-weight: 700; touch-action: none; border-radius: 4px } #pad svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.5 }
 
@@ -96,9 +93,9 @@ input[type=range] { grid-column: 1 / -1; width: 100%; height: 24px; margin: 0; a
 #settings > * { flex: none } #settings h2:focus { outline: 0 }
 .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px } .keys button { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 0 12px; background: var(--bg); font-size: 15px }
 
-@media (max-width: 1080px) { #page { height: auto } .branches { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 28px 0 } }
+@media (max-width: 1080px) { #page { height: auto } .tabs { grid-template-columns: repeat(3, minmax(0, 1fr)) } }
 @media (max-width: 900px) {
-  .branches { grid-template-columns: 1fr; gap: 28px } .branch { grid-column: auto; padding-top: 0 } .branch::before { display: none }
+  .cols { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) } .tab { padding: 10px 8px } .tab strong { font-size: 17px } .tab .pic { width: 80px; height: 36px }
   .top { flex-direction: column; gap: 10px }
   #play { grid-area: 2 / 1; display: grid; grid-template-rows: auto minmax(0, 1fr) auto } #fold { display: none }
   #notes { position: static; max-width: none; grid-row: 1; padding: 0 16px 8px; gap: 4px; order: 0 } #notes h1 { font-size: 21px } .attack strong { font-size: 30px } #notes .attack { font-size: 16px } #notes > p { font-size: 15px; line-height: 1.25 } .phase { margin: 0; gap: 2px } .phase h2 { font-size: 17px } .dots { margin: 2px 0; gap: 4px; grid-template-columns: repeat(20, 14px) } .dots i { width: 14px; height: 14px; box-shadow: inset 0 0 0 2px var(--ink) } .faint { display: none }
