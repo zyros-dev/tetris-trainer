@@ -11,7 +11,6 @@ import (
 
 const userAgent = "tetrio-rank-study/1.0"
 
-// client reads one server, one slow request at a time.
 type client struct {
 	root string
 	gap  time.Duration
@@ -19,21 +18,16 @@ type client struct {
 	last time.Time
 }
 
-// newChannel reads the public Tetra Channel API, whose rules ask for about one request a second.
 func newChannel() *client {
 	return &client{root: "https://ch.tetr.io/api", gap: 1100 * time.Millisecond, http: http.Client{Timeout: 30 * time.Second}}
 }
 
-// newInoue reads replays from inoue.szy.lol, which passes them on from TETR.IO with a bot
-// account. It is not affiliated with TETR.IO, asks not to be spammed, and refuses more
-// than about 15 replays a minute.
 func newInoue() *client {
 	return &client{root: "https://inoue.szy.lol/api", gap: 4 * time.Second, http: http.Client{Timeout: time.Minute}}
 }
 
 var errNotFound = errors.New("not found")
 
-// get reads a Tetra Channel reply.
 func (c *client) get(path string, into any) error {
 	body, err := c.fetch(path)
 	if err != nil {
@@ -53,7 +47,6 @@ func (c *client) get(path string, into any) error {
 	return json.Unmarshal(reply.Data, into)
 }
 
-// fetch waits longer and longer when the server is busy, then gives up.
 func (c *client) fetch(path string) ([]byte, error) {
 	var err error
 	for attempt := range 4 {

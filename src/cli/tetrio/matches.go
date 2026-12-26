@@ -13,18 +13,17 @@ import (
 
 const (
 	pagesPerRank     = 4
-	matchesPerPlayer = 3 // more would let the busiest players speak for their rank
+	matchesPerPlayer = 3
 )
 
 type match struct {
 	ReplayID string `json:"replayid"`
-	Deleted  bool   `json:"stub"` // replays last about a week
+	Deleted  bool   `json:"stub"`
 	Extras   struct {
-		League map[string][]seat `json:"league"` // before and after the match
+		League map[string][]seat `json:"league"`
 	} `json:"extras"`
 }
 
-// seat is how one side stood when the match began. A high Doubt means the rank is still settling.
 type seat struct {
 	Rank   string  `json:"rank"`
 	TR     float64 `json:"tr"`
@@ -32,8 +31,6 @@ type seat struct {
 	Doubt  float64 `json:"rd"`
 }
 
-// matches downloads this week's Tetra League matches until every rank has `each`,
-// going round the ranks so that stopping early leaves an even set.
 func matches(dir string, each int) error {
 	channel, inoue := newChannel(), newInoue()
 	folder := func(rank string) string { return filepath.Join(dir, "matches", rank) }
@@ -55,7 +52,6 @@ func matches(dir string, each int) error {
 		return err
 	}
 
-	// Two servers, so finding matches and downloading them can go on side by side.
 	type found struct {
 		rank string
 		match
@@ -121,11 +117,11 @@ func matches(dir string, each int) error {
 		}
 	}
 	tally(held)
-	return lookup // written before the queue closed
+	return lookup
 }
 
 type anonymousSide struct {
-	Seat   int            `json:"seat"` // where to find them in Seats
+	Seat   int            `json:"seat"`
 	Alive  bool           `json:"alive"`
 	Replay map[string]any `json:"replay"`
 }
@@ -136,7 +132,6 @@ type anonymousGame struct {
 	Rounds [][]anonymousSide `json:"rounds"`
 }
 
-// anonymousMatch keeps the games and how each side was ranked, and drops who they were.
 func anonymousMatch(m match, body []byte) (anonymousGame, error) {
 	var full struct {
 		At     time.Time `json:"ts"`

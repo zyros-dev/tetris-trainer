@@ -51,7 +51,6 @@ func TestReplayWithoutKeyPressesIsRefused(t *testing.T) {
 func TestMatchKeepsRanksButNotPlayers(t *testing.T) {
 	var m match
 	m.Extras.League = map[string][]seat{"aa": {{Rank: "s"}, {Rank: "s+"}}, "bb": {{Rank: "ss"}}}
-	// The two sides swap places between rounds.
 	game, err := anonymousMatch(m, []byte(`{"replay":{"rounds":[
 		[{"id":"aa","username":"somebody","alive":true,"replay":{"options":{"seed":7,"username":"somebody"}}},{"id":"bb","replay":{}}],
 		[{"id":"bb","alive":true,"replay":{}},{"id":"aa","replay":{}}]]}}`))

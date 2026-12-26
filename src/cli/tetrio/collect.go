@@ -20,8 +20,6 @@ const (
 	runHighest = 3700.0
 )
 
-// depth is how much of each leaderboard to read. Pages are spread evenly, so asking
-// for more than there are simply reads everything.
 type depth struct {
 	perRank, season, runs int
 	seasonLowest          float64
@@ -33,12 +31,12 @@ var (
 )
 
 type entry struct {
-	ReplayID string    `json:"replayid"`
-	ID       string    `json:"_id"`
-	League   standing  `json:"league"` // on the current leaderboard
-	standing           // on a past season's leaderboard
-	At       time.Time `json:"ts"`
-	User     struct {
+	ReplayID string   `json:"replayid"`
+	ID       string   `json:"_id"`
+	League   standing `json:"league"`
+	standing
+	At   time.Time `json:"ts"`
+	User struct {
 		ID string `json:"id"`
 	} `json:"user"`
 	Results struct {
@@ -54,8 +52,6 @@ type entry struct {
 	} `json:"p"`
 }
 
-// collect takes about 5 minutes when quick and 15 when deep. It reads pages of the
-// current leaderboard, of last season's, and of this week's Quick Play runs, joined by player.
 func collect(file string, want depth) error {
 	start := time.Now()
 	c := newChannel()
@@ -91,13 +87,12 @@ func collect(file string, want depth) error {
 	return save(file, players)
 }
 
-// current samples pages spread across every rank. The top ranks are small enough to take whole.
 func current(c *client, perRank int) (map[string]*player, error) {
 	players := map[string]*player{}
 	err := c.eachRank(func(_ string, low, high float64, count int) error {
 		pages := perRank
 		if count <= perRank*pageSize {
-			pages = count // steps so small that every page starts where the last one ended
+			pages = count
 		}
 		return c.sweep("/users/by/league", low, high, pages, func(e entry, _ float64) {
 			if e.League.PPS > 0 && e.League.Rank != "z" {
@@ -108,7 +103,6 @@ func current(c *client, perRank int) (map[string]*player, error) {
 	return players, err
 }
 
-// eachRank visits the ranks from the top down, with the ratings each one spans now.
 func (c *client) eachRank(visit func(rank string, low, high float64, count int) error) error {
 	var bounds struct {
 		Data map[string]json.RawMessage `json:"data"`
@@ -133,9 +127,6 @@ func (c *client) eachRank(visit func(rank string, low, high float64, count int) 
 	return nil
 }
 
-// sweep reads pages of a leaderboard from high down to low, evenly spaced, and
-// never skips back over ground it has already read. The weight it passes on is how
-// much of the gap to the next page this page has to speak for.
 func (c *client) sweep(board string, low, high float64, pages int, each func(entry, float64)) error {
 	step := (high - low) / float64(pages)
 	from := high

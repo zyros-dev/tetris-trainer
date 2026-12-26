@@ -1,7 +1,5 @@
-// Pure game rules: SRS rotation, 7-bag, hold, lock delay, T-spins. No DOM.
 export const W = 10, H = 20, HID = 4, ROWS = H + HID;
 export type Type = 'I' | 'J' | 'L' | 'O' | 'S' | 'T' | 'Z';
-/** A filled square holds a piece type, or 'x' for neutral stone. */
 export type Square = Type | 'x' | 0;
 export type Board = Square[][];
 export type Cell = [x: number, y: number];
@@ -9,7 +7,6 @@ export interface Piece { t: Type; x: number; y: number; r: number; kick?: number
 export type Spin = 'full' | 'mini' | null;
 export interface LockInfo {
   type: Type; piece: Piece; cells: Cell[]; before: Board; cleared: number[]; lines: number; spin: Spin;
-  /** Dropped straight down from the top, so key presses can be compared fairly. */
   straight: boolean;
   presses: number; ms: number; newHoles: number; allClear: boolean;
 }
@@ -30,15 +27,21 @@ export const SHAPES: Record<Type, Cell[][]> = Object.fromEntries(TYPES.map(t => 
   return [t, out];
 })) as Record<Type, Cell[][]>;
 
-// Kick offsets are (x right, y up), keyed by from-state then to-state.
 const A: Kicks = [[0, 0], [-1, 0], [-1, 1], [0, -2], [-1, -2]], B: Kicks = [[0, 0], [1, 0], [1, -1], [0, 2], [1, 2]];
 const C: Kicks = [[0, 0], [1, 0], [1, 1], [0, -2], [1, -2]], D: Kicks = [[0, 0], [-1, 0], [-1, -1], [0, 2], [-1, 2]];
 type Kicks = [right: number, up: number][];
 const KICK: Record<string, Kicks> = { '01': A, 10: B, 12: B, 21: A, 23: C, 32: D, 30: D, '03': C };
-const E: Kicks = [[0, 0], [-2, 0], [1, 0], [-2, -1], [1, 2]], F: Kicks = [[0, 0], [2, 0], [-1, 0], [2, 1], [-1, -2]];
-const G: Kicks = [[0, 0], [-1, 0], [2, 0], [-1, 2], [2, -1]], I: Kicks = [[0, 0], [1, 0], [-2, 0], [1, -2], [-2, 1]];
-const KICK_I: Record<string, Kicks> = { '01': E, 10: F, 12: G, 21: I, 23: F, 32: E, 30: I, '03': G };
-const KICK_180: Kicks = [[0, 0], [0, 1], [1, 0], [-1, 0]];
+const KICK_I: Record<string, Kicks> = {
+  '01': [[0, 0], [1, 0], [-2, 0], [-2, -1], [1, 2]], 10: [[0, 0], [-1, 0], [2, 0], [-1, -2], [2, 1]],
+  12: [[0, 0], [-1, 0], [2, 0], [-1, 2], [2, -1]], 21: [[0, 0], [-2, 0], [1, 0], [-2, 1], [1, -2]],
+  23: [[0, 0], [2, 0], [-1, 0], [2, 1], [-1, -2]], 32: [[0, 0], [1, 0], [-2, 0], [1, 2], [-2, -1]],
+  30: [[0, 0], [1, 0], [-2, 0], [1, -2], [-2, 1]], '03': [[0, 0], [-1, 0], [2, 0], [2, -1], [-1, 2]],
+  '02': [[0, 0], [0, 1]], 13: [[0, 0], [1, 0]], 20: [[0, 0], [0, -1]], 31: [[0, 0], [-1, 0]],
+};
+const KICK_180: Record<string, Kicks> = {
+  '02': [[0, 0], [0, 1], [1, 1], [-1, 1], [1, 0], [-1, 0]], 13: [[0, 0], [1, 0], [1, 2], [1, 1], [0, 2], [0, 1]],
+  20: [[0, 0], [0, -1], [-1, -1], [1, -1], [-1, 0], [1, 0]], 31: [[0, 0], [-1, 0], [-1, 2], [-1, 1], [0, 2], [0, 1]],
+};
 
 export const emptyBoard = (): Board => Array.from({ length: ROWS }, () => Array<Square>(W).fill(0));
 export const at = (b: Board, x: number, y: number): Square => b[y]?.[x] ?? 0;
@@ -54,9 +57,9 @@ export function shift(b: Board, p: Piece, dx: number, dy = 0): Piece | null {
 export function rotate(b: Board, p: Piece, d: number): Piece | null {
   const r = (p.r + d + 4) % 4;
   if (p.t === 'O') return { ...p, kick: 0 };
-  const list = d === 2 ? KICK_180 : (p.t === 'I' ? KICK_I : KICK)[`${String(p.r)}${String(r)}`] ?? [];
+  const half = d === 2 || d === -2, list = (p.t === 'I' ? KICK_I : half ? KICK_180 : KICK)[`${String(p.r)}${String(r)}`] ?? [];
   for (const [kick, [right, up]] of list.entries()) {
-    const n: Piece = { t: p.t, r, x: p.x + right, y: p.y - up, kick };
+    const n: Piece = { t: p.t, r, x: p.x + right, y: p.y - up, kick: half ? 0 : kick };
     if (fits(b, n)) return n;
   }
   return null;
@@ -110,7 +113,6 @@ const LOCK_MS = 500, LOCK_RESETS = 15;
 
 export interface GameOptions {
   board?: Board; queue?: Type[] | null; seed?: number;
-  /** Rows per second. 0 turns off falling and automatic locking. */
   gravity?: number;
   canHold?: boolean; onLock?: (info: LockInfo) => void; onTopOut?: () => void;
 }
@@ -123,7 +125,6 @@ export class Game {
   onLock: (info: LockInfo) => void; onTopOut: () => void;
   cur: Piece | null = null; hold: Type | null = null; held = false;
   time = 0; lines = 0; pieces = 0; over = false;
-  /** Soft-drop speed in rows per second, 0 when not held. */
   soft = 0;
   presses = 0; born = 0;
   private readonly fixed: boolean; private readonly rnd: () => number;
@@ -161,7 +162,6 @@ export class Game {
     if (this.lockT > 0 && this.resets < LOCK_RESETS) { this.lockT = 0; this.resets++; }
     return true;
   }
-  // auto = produced by holding a key. A held key counts as one press per piece.
   move(dx: number, auto = false): boolean {
     if (!this.cur) return false;
     const n = shift(this.board, this.cur, dx);
@@ -200,7 +200,7 @@ export class Game {
   tick(ms: number): void {
     if (!this.cur || this.over) return;
     this.time += ms;
-    const g = Math.max(this.gravity, this.soft); // rows per second
+    const g = Math.max(this.gravity, this.soft);
     this.fall += g * ms / 1000;
     while (this.fall >= 1) {
       const n = shift(this.board, this.cur, 0, 1);

@@ -2,10 +2,9 @@ package main
 
 import "time"
 
-// player is one line of the data file. It holds no name, account ID or country.
 type player struct {
 	Now       standing  `json:"now"`
-	Before    *standing `json:"before,omitempty"` // how they finished the previous season
+	Before    *standing `json:"before,omitempty"`
 	QuickPlay *run      `json:"quickPlay,omitempty"`
 }
 
@@ -18,17 +17,14 @@ type standing struct {
 	Games int     `json:"gamesplayed"`
 }
 
-// attackPerPiece is how much each placed piece hurts the opponent.
 func (s standing) attackPerPiece() float64 { return s.APM / 60 / s.PPS }
 
-// run is this week's best Quick Play game, with everything the player did in it.
 type run struct {
-	ReplayID string `json:"replay"` // the replay itself is deleted when the week ends
-	// Weight undoes the sampling: how many runs like this one each sampled run stands for.
-	Weight float64   `json:"weight"`
-	At     time.Time `json:"at"`
-	Mods   []string  `json:"mods,omitempty"`
-	Stats  stats     `json:"stats"`
+	ReplayID string    `json:"replay"`
+	Weight   float64   `json:"weight"`
+	At       time.Time `json:"at"`
+	Mods     []string  `json:"mods,omitempty"`
+	Stats    stats     `json:"stats"`
 }
 
 type stats struct {

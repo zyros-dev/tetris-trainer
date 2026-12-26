@@ -1,0 +1,41 @@
+import { assert, test } from 'vitest';
+import { mulberry } from '../src/engine/game';
+import { reconcile } from '../src/sync/merge';
+import { newProfile, parseProfile } from '../src/train/profile';
+import { Run } from '../src/train/run';
+import { Session } from '../src/train/session';
+import { suggest } from '../src/train/tree';
+import { must, play } from './keys';
+
+const nothing = (): void => undefined;
+test('a miss gives the same board back, then shows the answer', () => {
+  const why: string[] = [], s = new Session('slot', true, { placed: nothing, solved: nothing, phase: nothing, finished: nothing, missed: w => { why.push(w); } }, mulberry(2));
+  s.game.move(-1); s.game.hardDrop();
+  assert.deepEqual(why, ['Follow the outline']);
+  s.step = 1; s.showing = false;
+  const { puzzle } = s;
+  play(s.game, ['holdLeft']); play(s.game, ['holdLeft']);
+  assert.strictEqual(s.puzzle, puzzle); assert.ok(s.showing); assert.strictEqual(why.length, 3);
+});
+test('a run finds the pauses', () => {
+  const r = new Run('forty', nothing, nothing, mulberry(1));
+  for (let i = 0; i < 12; i++) { r.ms += i === 5 ? 2000 : 400; r.game.time += i === 5 ? 2000 : 400; play(r.game, i % 2 ? ['holdLeft'] : ['holdRight']); }
+  const log = r.log(1);
+  assert.strictEqual(log.pauses, 1); assert.strictEqual(log.paused, 1600); assert.strictEqual(must(log.bars[5])[1], 1);
+});
+test('digging keeps rows coming and counts them', () => {
+  const r = new Run('dig', nothing, nothing, mulberry(3));
+  assert.strictEqual(r.game.board.filter(x => x.includes('x')).length, 9); assert.strictEqual(r.score, 0);
+});
+test('suggestions follow the goal and never skip a step', () => {
+  assert.deepEqual(suggest({}, 'tspins')[0], 'slot');
+  assert.ok(!suggest({}, 'tspins').includes('ahead'));
+  assert.ok(!suggest({ slot: 'A' }, 'tspins').includes('slot'));
+});
+test('saved progress survives a round trip and junk', () => {
+  const p = { ...newProfile(), goal: 'tspins' as const, grades: { slot: 'B' as const }, best: { slot: 2.5 }, at: 5 };
+  assert.deepEqual(parseProfile(JSON.parse(JSON.stringify(p))), p);
+  assert.deepEqual(parseProfile({ v: 2, grades: { nope: 'A', slot: 'Z' }, runs: 'x', ticked: [3] }), newProfile());
+  assert.deepEqual(reconcile(p, p), p);
+  assert.strictEqual(reconcile(p, { ...newProfile(), best: { slot: 2 }, at: 9 }).best.slot, 2);
+});

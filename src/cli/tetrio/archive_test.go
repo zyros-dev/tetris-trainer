@@ -16,7 +16,7 @@ func TestArchiveGivesBackTheSameGames(t *testing.T) {
 			map[string]any{"frame": 0, "type": "start", "data": map[string]any{}},
 			key(3, "keydown", "moveLeft", 0), key(3, "keyup", "moveLeft", 0.7),
 			map[string]any{"frame": 4, "type": "ige", "data": map[string]any{"amt": 2}},
-			key(9, "keydown", "hardDrop", 0.35), // finer than a tenth
+			key(9, "keydown", "hardDrop", 0.35),
 			key(9, "keydown", "unheardOf", 0.1),
 			map[string]any{"frame": 12, "type": "end", "data": map[string]any{}},
 		}}},
@@ -32,7 +32,7 @@ func TestArchiveGivesBackTheSameGames(t *testing.T) {
 	if shards, _ := filepath.Glob(filepath.Join(archive, "*")); len(shards) != 0 {
 		t.Fatal("packed before there was enough for a shard")
 	}
-	for range 2 { // the second time has nothing left to do
+	for range 2 {
 		if err := pack(root, archive, true); err != nil {
 			t.Fatal(err)
 		}

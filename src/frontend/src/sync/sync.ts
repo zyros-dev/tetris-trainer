@@ -1,10 +1,9 @@
-// Optional saving to an account. Guests never need this: the browser copy is always the one in play.
-import { isRecord, num, parseProfile } from '../coach/profile';
-import type { Profile } from '../coach/profile';
+import { isRecord, num, parseProfile } from '../train/profile';
+import type { Profile } from '../train/profile';
 import { adoptGuest, reconcile } from './merge';
 import { readStore, writeStore } from './storage';
 
-export interface PlayEvent { id: string; kind: 'play' | 'drill'; at: number; data: Record<string, unknown> }
+export interface PlayEvent { id: string; kind: 'run' | 'set'; at: number; data: Record<string, unknown> }
 interface Link { owner: string | null; rev: number; events: PlayEvent[] }
 export type Account = { state: 'offline' } | { state: 'guest' } | { state: 'signedIn'; user: string };
 const KEY = 'stack.sync', KEEP_EVENTS = 300, SEND_EVENTS = 100;
@@ -16,7 +15,7 @@ function parseLink(raw: unknown): Link {
     owner: typeof raw['owner'] === 'string' ? raw['owner'] : null, rev: num(raw['rev']),
     events: events.flatMap((e): PlayEvent[] => {
       const { id, kind, data } = e;
-      return typeof id === 'string' && (kind === 'play' || kind === 'drill') && isRecord(data) ? [{ id, kind, at: num(e['at']), data }] : [];
+      return typeof id === 'string' && (kind === 'run' || kind === 'set') && isRecord(data) ? [{ id, kind, at: num(e['at']), data }] : [];
     }),
   };
 }
@@ -46,7 +45,6 @@ export class Sync {
     this.link.events = this.link.events.slice(-KEEP_EVENTS);
     this.keep();
   }
-  /** Looks up who is signed in. Any failure just means playing without an account. */
   async connect(): Promise<void> {
     try {
       const { status, body } = await this.send('GET', 'api/me');
@@ -72,18 +70,16 @@ export class Sync {
           return;
         }
         if (status !== 409) return;
-        // Another device saved first: fold its copy in and try again.
         this.link.rev = num(body['rev']);
         this.profile.set(reconcile(parseProfile(body['profile']), this.profile.get()));
         this.keep();
       }
-    } catch { /* still saved in this browser; the next push catches up */ } finally { this.busy = false; }
+    } catch { this.keep(); } finally { this.busy = false; }
   }
   private async adopt(user: string): Promise<boolean> {
     const { status, body } = await this.send('GET', 'api/profile');
     if (status !== 200 || !isRecord(body)) return false;
     const saved = parseProfile(body['profile']), guest = this.link.owner === null;
-    // A different account's leftovers in this browser must not leak into this one.
     this.profile.set(guest ? adoptGuest(saved, this.profile.get()) : saved);
     this.link = { owner: user, rev: num(body['rev']), events: guest ? this.link.events : [] };
     this.keep();

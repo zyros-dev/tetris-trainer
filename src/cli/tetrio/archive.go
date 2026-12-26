@@ -17,22 +17,17 @@ import (
 	"strings"
 )
 
-// shardSize is how many games go in one file. Games in a shard are compressed together,
-// and a shard never changes once written, so git keeps only one copy of each.
 const shardSize = 100
 
-// shard holds many games with their key presses pulled out into columns, which
-// compresses to about a fifth of the separate files.
 type shard struct {
 	Files  []string `json:"files"`
-	Games  []any    `json:"games"`  // each list of events replaced by its rarer events
-	Counts []int    `json:"counts"` // key presses in each list, in reading order
-	Frames []int64  `json:"frames"` // since the key press before
-	Keys   text     `json:"keys"`   // one letter each, upper case when let go
-	Tenths text     `json:"tenths"` // of a frame, one digit each
+	Games  []any    `json:"games"`
+	Counts []int    `json:"counts"`
+	Frames []int64  `json:"frames"`
+	Keys   text     `json:"keys"`
+	Tenths text     `json:"tenths"`
 }
 
-// text is written as a string rather than as numbers.
 type text []byte
 
 func (t text) MarshalText() ([]byte, error)  { return t, nil }
@@ -43,8 +38,6 @@ var keyLetters = map[string]byte{
 	"rotateCCW": 'w', "rotate180": 'f', "hold": 'o', "retry": 't', "exit": 'e',
 }
 
-// pack moves games that are not in the archive yet into new shards. Without `all`, it
-// leaves the last few until there are enough for a full shard.
 func pack(root, archive string, all bool) error {
 	packed := map[string]bool{}
 	shards, err := filepath.Glob(filepath.Join(archive, "*.json.xz"))
@@ -127,7 +120,6 @@ func writeShard(root, archive string, files []string) error {
 	return os.Rename(path+".part", path)
 }
 
-// unpack puts back every archived game that is not on disk.
 func unpack(root, archive string) error {
 	shards, err := filepath.Glob(filepath.Join(archive, "*.json.xz"))
 	if err != nil {
@@ -160,7 +152,6 @@ func unpack(root, archive string) error {
 	return nil
 }
 
-// squeeze moves the key presses of every list of events into the columns.
 func (s *shard) squeeze(node any) any {
 	switch node := node.(type) {
 	case []any:
@@ -196,7 +187,6 @@ func (s *shard) squeeze(node any) any {
 	return node
 }
 
-// plainKey reads an event that is nothing but a key going down or up.
 func plainKey(event any) (frame int64, letter, tenth byte, ok bool) {
 	e, _ := event.(map[string]any)
 	data, _ := e["data"].(map[string]any)
@@ -223,7 +213,6 @@ func plainKey(event any) (frame int64, letter, tenth byte, ok bool) {
 	}
 	part, err := sub.Float64()
 	digit := int(math.Round(part * 10))
-	// Anything that would not come back letter for letter is kept as it is.
 	if err != nil || digit < 0 || digit > 9 || tenthText(byte('0'+digit)) != sub {
 		return 0, 0, 0, false
 	}
@@ -234,7 +223,6 @@ func tenthText(digit byte) json.Number {
 	return json.Number(strconv.FormatFloat(float64(digit-'0')/10, 'f', -1, 64))
 }
 
-// restore undoes squeeze on every game.
 func (s *shard) restore() error {
 	names := map[byte]string{}
 	for name, letter := range keyLetters {
@@ -345,7 +333,6 @@ func readGame(path string) (any, error) {
 	return game, decodeExact(packed, &game)
 }
 
-// decodeExact keeps numbers as they were written.
 func decodeExact(from io.Reader, into any) error {
 	decoder := json.NewDecoder(from)
 	decoder.UseNumber()

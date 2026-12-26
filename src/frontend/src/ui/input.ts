@@ -1,4 +1,3 @@
-// Keyboard and touch, with adjustable auto-repeat (DAS / ARR) and soft-drop speed.
 import type { Game } from '../engine/game';
 
 export type Action = 'left' | 'right' | 'soft' | 'hard' | 'cw' | 'ccw' | 'flip' | 'hold';
@@ -40,7 +39,7 @@ export class Input {
     if (!this.dir) return;
     this.held += ms;
     if (this.held < das) return;
-    if (arr <= 0) { while (g.move(this.dir, true)) { /* slide to the wall */ } return; }
+    if (arr <= 0) { let moved = true; while (moved) moved = g.move(this.dir, true); return; }
     this.rep += ms;
     while (this.rep >= arr) { this.rep -= arr; g.move(this.dir, true); }
   }

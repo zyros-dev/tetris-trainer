@@ -1,4 +1,3 @@
-// Command tetrio samples TETR.IO players at every rank and compares how they play.
 package main
 
 import (

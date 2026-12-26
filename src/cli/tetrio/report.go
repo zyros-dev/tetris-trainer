@@ -64,8 +64,6 @@ var measures = []measure{
 	{"best combo", func(s stats) float64 { return float64(s.TopCombo) }},
 }
 
-// styles averages this week's Quick Play runs at each rank. Very short runs say
-// little, and mods change the rules, so both are left out.
 func styles(out *tabwriter.Writer, players []player) {
 	fmt.Fprintln(out, "How each rank plays (Quick Play, clears per 100 pieces)\t")
 	fmt.Fprint(out, "rank\tplayers\t")
@@ -94,8 +92,6 @@ func styles(out *tabwriter.Writer, players []player) {
 	}
 }
 
-// climbs starts from players who shared a rank last season and compares where the
-// fast ones and the hard-hitting ones are now.
 func climbs(out *tabwriter.Writer, players []player) {
 	fmt.Fprintln(out, "\nWhere last season's players are now, by how they played then\t")
 	fmt.Fprintln(out, "rank then\tstyle then\tplayers\tpieces/s then\tnow\tattack/piece then\tnow\tmedian TR now\tnow S or better\tnow U or better\t")

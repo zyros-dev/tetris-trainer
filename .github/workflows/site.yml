@@ -1,4 +1,3 @@
-# Checks every push. On main, also publishes the site to GitHub Pages.
 name: site
 on: [push]
 permissions:

@@ -1,16 +1,9 @@
 import { assert, test } from 'vitest';
-import { Game, TYPES, ROWS, W, put, emptyBoard, holes, spawn, drop, mulberry, place } from '../src/engine/game';
+import { Game, TYPES, ROWS, W, put, emptyBoard, holes, spawn, drop, place, rotate } from '../src/engine/game';
 import type { LockInfo } from '../src/engine/game';
-import { finesse, footprint, extraPresses, reachable, tspinDoubles, solveAllClear, cleanSpots } from '../src/engine/solver';
-import type { Key } from '../src/engine/solver';
-import { Drill, SKILL_LIST, tspinPuzzle, allClearPuzzle } from '../src/coach/drills';
+import { finesse, footprint, extraPresses, reachable } from '../src/engine/solver';
 
-function must<T>(v: T | null | undefined): T { if (v === null || v === undefined) throw new Error('Expected a value'); return v; }
-const nothing = (): void => undefined;
-const DO: Record<Key, (g: Game) => void> = { left: g => { g.move(-1); }, right: g => { g.move(1); }, cw: g => { g.turn(1); }, ccw: g => { g.turn(-1); },
-  holdLeft: g => { g.move(-1); while (g.move(-1, true)) { /* slide */ } }, holdRight: g => { g.move(1); while (g.move(1, true)) { /* slide */ } },
-  down: g => { g.soft = 1000; g.tick(1); g.soft = 0; }, soft: g => { g.soft = 40; g.tick(1000); g.soft = 0; } };
-const play = (g: Game, path: Key[]): void => { for (const k of path) DO[k](g); g.hardDrop(); };
+import { must, play } from './keys';
 
 test('7-bag deals every piece once per bag', () => {
   const g = new Game({ seed: 3, gravity: 0 }), seq = [must(g.cur).t, ...g.queue];
@@ -48,45 +41,9 @@ test('piece locks by itself under gravity', () => {
   const g = new Game({ seed: 2, gravity: 20 }); for (let i = 0; i < 300; i++) g.tick(16);
   assert.ok(g.pieces >= 1);
 });
-test('T-spin puzzles are solvable with real inputs', () => {
-  const rnd = mulberry(5);
-  for (let i = 0; i < 40; i++) {
-    const { board, queue } = tspinPuzzle(i % 2 === 1, rnd);
-    let last!: LockInfo; const g = new Game({ board, queue, gravity: 0, onLock: x => { last = x; } });
-    if (queue.length === 2) play(g, must(reachable(g.board, must(queue[0])).find(s => tspinDoubles(place(g.board, s.p).board).length > 0)).path.map(k => k[0]));
-    const path = must(tspinDoubles(g.board)[0]).path.map(k => k[0]);
-    play(g, path); assert.strictEqual(last.spin, 'full'); assert.strictEqual(last.lines, 2);
-  }
-});
-test('all-clear puzzles are solvable with real inputs', () => {
-  const rnd = mulberry(9);
-  for (let i = 0; i < 16; i++) {
-    const { board, queue, height } = allClearPuzzle(3 + i % 2, rnd);
-    let last!: LockInfo; const g = new Game({ board, queue, gravity: 0, onLock: x => { last = x; } });
-    for (const s of must(solveAllClear(board, queue, must(height)))) play(g, s.path.map(k => k[0]));
-    assert.ok(last.allClear);
-  }
-});
-test('every drill can be passed at every level by following its own answer', () => {
-  for (const skill of SKILL_LIST) for (let level = 0; level < 3; level++) {
-    const seen = { passed: false }; const missed: string[] = [];
-    const d = new Drill(skill, level, 1.5, { hit: nothing, miss: w => { missed.push(w); }, pass: () => { seen.passed = true; } }, mulberry(level + 11));
-    for (let i = 0; i < 400 && !seen.passed; i++) {
-      const g = d.game; let path: Key[];
-      if (skill === 'finesse') path = must(d.puzzle.keys);
-      else if (skill === 'clean' || skill === 'pace') {
-        let s = cleanSpots(g.board, must(g.cur).t).sort((a, b) => b.p.y - a.p.y)[0];
-        if (!s && g.swap()) s = cleanSpots(g.board, must(g.cur).t).sort((a, b) => b.p.y - a.p.y)[0];
-        path = s ? s.keys : [];
-      } else { d.hint = true; d.showHint(); path = must(d.solution).path.map(k => k[0]); }
-      play(g, path);
-    }
-    assert.ok(seen.passed, `${skill} ${String(level)}: ${missed.slice(0, 5).join(', ')}`);
-  }
-});
-test('drills reject bad answers', () => {
-  const why: string[] = []; const d = new Drill('finesse', 0, 1, { hit: nothing, miss: w => { why.push(w); }, pass: nothing }, mulberry(1));
-  play(d.game, ['left', 'right', ...must(d.puzzle.keys)]); assert.match(must(why[0]), /2 extra presses/); assert.strictEqual(d.streak, 0);
-  const c = new Drill('pace', 0, 2, { hit: nothing, miss: w => { why.push(w); }, pass: nothing }, mulberry(1));
-  c.game.tick(5000); c.game.hardDrop(); assert.strictEqual(why[1], 'Too slow');
+test('the I piece kicks the way TETR.IO does', () => {
+  const b = emptyBoard(), flat = drop(b, spawn('I'));
+  const up = must(rotate(b, flat, 1));
+  assert.strictEqual(up.x, flat.x + 1); assert.strictEqual(up.y, flat.y - 2); assert.strictEqual(up.kick, 4);
+  assert.ok(reachable(emptyBoard(), 'I').length >= 17);
 });

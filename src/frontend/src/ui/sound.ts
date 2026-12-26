@@ -1,4 +1,3 @@
-// Short, soft synth notes. Nothing plays until the first key press or tap.
 let ctx: AudioContext | undefined;
 export const sound = { volume: 0.4 };
 function note(freq: number, at = 0, len = 0.12, gain = 0.2, type: OscillatorType = 'sine'): void {
@@ -10,7 +9,7 @@ function note(freq: number, at = 0, len = 0.12, gain = 0.2, type: OscillatorType
     o.type = type; o.frequency.value = freq;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain * sound.volume, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
     o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + len + 0.02);
-  } catch { /* no audio here */ }
+  } catch { sound.volume = 0; }
 }
 const SCALE = [262, 294, 330, 392, 440, 523, 587, 659, 784, 880, 1047];
 export const play = {

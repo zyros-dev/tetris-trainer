@@ -1,23 +1,24 @@
 # Stack trainer
 
-A stacking trainer you can just sit down and play. Pick a goal, play, and now and then it pauses, shows one short animated lesson, has you practise until you pass, then puts you back in the same game.
+A trainer for people who play TETR.IO and have hit a wall. Run 40 lines, and a skill tree fills in with grades. Tick what you want to work on, and it takes you through short puzzles: slowly with the answer shown, then on your own, then ten fast ones for a grade. Every few sets you run 40 lines again.
 
 Made for a keyboard. Progress is kept in your browser; there is no account.
 
 ## Work on it
 
     make setup                         # install
-    make check                         # static analysis
+    make check                         # static analysis, which also rejects any comment in the code
+    make test                          # plays every exercise from start to finish
     cd src/frontend && npm run dev     # run it locally
-    cd src/frontend && npm test        # game and drill tests
 
 Pushing to `main` publishes the site to GitHub Pages.
 
 ## Where things are
 
-- `src/frontend/src/engine` game rules and the searches behind the coaching
-- `src/frontend/src/coach` measuring play, choosing what to teach, drills and lessons
-- `src/frontend/src/ui` screen, panel, input, sound
+- `src/frontend/src/engine` game rules and the searches behind the puzzles
+- `src/frontend/src/train` the skill tree, endless puzzles, practice sets, measured runs and grades
+- `src/frontend/src/ui` pages, board, input, sound
+- `src/cli/nocomments` fails the build when code has comments
 - `src/cli/tetrio` studies how TETR.IO players differ from rank to rank
 - `src/frontend/src/sync` optional saving to an account, for a server that does not exist yet
 
@@ -29,7 +30,11 @@ Pushing to `main` publishes the site to GitHub Pages.
     go run ./tetrio -each 200 matches  # this week's Tetra League replays, evenly by rank
     go run ./tetrio -each 200 replays  # this week's Quick Play replays, evenly by rank
 
-`src/cli/tetrio/pull.sh` does the downloading unattended: it restarts what fails, packs the games to about a fifth of their size and pushes them to the `tetrio-data` branch. On another machine it picks up from that branch; `tetrio-pull.service` runs it under systemd.
+`src/cli/tetrio/pull.sh` does the downloading unattended: it restarts what fails, packs the games to about a fifth of their size and pushes them to the `tetrio-data` branch. On another machine it picks up from that branch; `tetrio-pull.service` runs it under systemd:
+
+    mkdir -p ~/.config/systemd/user
+    sed "s|@REPO@|$PWD|" src/cli/tetrio/tetrio-pull.service > ~/.config/systemd/user/tetrio-pull.service
+    systemctl --user enable --now tetrio-pull && loginctl enable-linger
 
 Everything lands in `data/`, which is not committed to this branch, without names, account IDs or countries. Replays last about a week on TETR.IO. Stopped downloads carry on where they left off.
 

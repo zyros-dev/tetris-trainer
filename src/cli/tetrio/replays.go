@@ -11,9 +11,6 @@ import (
 	"time"
 )
 
-// replays downloads Quick Play replays of the sampled players until every rank has
-// `each`. It goes round the ranks, so stopping early leaves an even set, and it skips
-// what is already on disk, so running it again carries on.
 func replays(file string, each int) error {
 	players, err := load(file)
 	if err != nil {
@@ -27,7 +24,6 @@ func replays(file string, each int) error {
 	}
 	for _, rank := range ranks {
 		ids := waiting[rank]
-		// The same shuffle every time, so that a second run picks the same replays.
 		rand.New(rand.NewPCG(1, 1)).Shuffle(len(ids), func(i, j int) { ids[i], ids[j] = ids[j], ids[i] })
 		fmt.Printf("%s %d, ", rank, len(ids))
 	}
@@ -79,7 +75,6 @@ func exists(path string) bool {
 	return err == nil
 }
 
-// saveReplay keeps the game and drops who played it.
 func saveReplay(path string, body []byte) error {
 	var game struct {
 		At     time.Time `json:"ts"`
@@ -104,7 +99,6 @@ func saveGame(path string, game any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	// Written under another name first, so that a file cut short never counts as held.
 	out, err := os.Create(path + ".part")
 	if err != nil {
 		return err

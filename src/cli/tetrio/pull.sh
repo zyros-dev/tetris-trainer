@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Keeps downloading replays until every rank is full, whatever goes wrong, and pushes
-# them to the tetrio-data branch as it goes. Safe to stop and start at any time.
 set -u
 cd "$(dirname "$0")/../../.."
 each=${1:-200}

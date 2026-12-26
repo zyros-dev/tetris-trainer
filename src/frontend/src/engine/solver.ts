@@ -1,5 +1,4 @@
-// Searches used for coaching: fewest key presses, reachable spots, all-clear puzzles.
-import { emptyBoard, spawn, shift, rotate, drop, cellsOf, tspin, place, holes, isEmpty, ROWS } from './game';
+import { W, emptyBoard, spawn, shift, rotate, drop, cellsOf, tspin, place, holes, isEmpty, ROWS } from './game';
 import type { Board, LockInfo, Piece, Spin, Type } from './game';
 
 export type Key = 'left' | 'right' | 'holdLeft' | 'holdRight' | 'cw' | 'ccw' | 'soft' | 'down';
@@ -7,13 +6,11 @@ export interface Route { keys: Key[]; p: Piece }
 export interface Spot { p: Piece; path: [Key, Piece][]; rot: boolean; spin?: Spin }
 
 const slam = (b: Board, p: Piece, dx: number): Piece => { let n = p, m: Piece | null; while ((m = shift(b, n, dx))) n = m; return n; };
-// Two placements count as the same if they fill the same shape in the same columns.
 export const footprint = (p: Piece): string => {
   const c = cellsOf(p), top = Math.min(...c.map(q => q[1]));
   return c.map(([x, y]) => `${String(x)},${String(y - top)}`).sort().join(' ');
 };
 const cache: Partial<Record<Type, Map<string, Route>>> = {};
-/** Shortest key sequence to every column and rotation on an open board. */
 export function finesse(t: Type): Map<string, Route> {
   const known = cache[t];
   if (known) return known;
@@ -42,11 +39,9 @@ export function extraPresses(info: LockInfo): number {
   return best ? Math.max(0, info.presses - best.keys.length) : 0;
 }
 
-// Every resting spot the piece can actually get to, with the key path.
 export function reachable(b: Board, t: Type): Spot[] {
   const first = spawn(t), seen = new Set<number>(), out = new Map<string, Spot>();
   if (!shift(b, first, 0)) return [];
-  // Skip the empty rows above the stack: nothing there changes the answer.
   const top = b.findIndex(r => r.some(Boolean)), lift = Math.max(0, (top < 0 ? ROWS : top) - 4 - first.y);
   const start = { ...first, y: first.y + lift }, lead: [Key, Piece][] = [];
   for (let i = 1; i <= lift; i++) lead.push(['down', { ...first, y: first.y + i }]);
@@ -73,7 +68,6 @@ export function reachable(b: Board, t: Type): Spot[] {
 }
 export const tspinDoubles = (b: Board): Spot[] => reachable(b, 'T').filter(s => s.spin === 'full' && place(b, s.p).cleared.length === 2);
 
-// Finds placements for the whole queue, in order, that empty the board.
 export function solveAllClear(b: Board, queue: Type[], height: number): Spot[] | null {
   const [first, ...later] = queue;
   if (first === undefined) return isEmpty(b) ? [] : null;
@@ -85,7 +79,82 @@ export function solveAllClear(b: Board, queue: Type[], height: number): Spot[] |
   }
   return null;
 }
-// Can this piece be hard-dropped somewhere without covering a gap?
+export const wedged = (b: Board, p: Piece): boolean => !shift(b, p, -1) && !shift(b, p, 1) && !shift(b, p, 0, -1);
+interface Flat { p: Piece; cols: { x: number; low: number; high: number }[]; rows: { y: number; mask: number }[] }
+const flats: Partial<Record<Type, Flat[]>> = {};
+function drops(t: Type): Flat[] {
+  const known = flats[t];
+  if (known) return known;
+  const out = [...finesse(t).values()].map(({ p }): Flat => {
+    const cells = cellsOf(p), of = (k: 0 | 1): number[] => [...new Set(cells.map(c => c[k]))].sort((a, b) => a - b);
+    return {
+      p,
+      cols: of(0).map(x => { const ys = cells.filter(c => c[0] === x).map(c => c[1]); return { x, low: Math.max(...ys), high: Math.min(...ys) }; }),
+      rows: of(1).map(y => ({ y, mask: cells.filter(c => c[1] === y).reduce((m, c) => m | 1 << c[0], 0) })),
+    };
+  });
+  flats[t] = out;
+  return out;
+}
+function fitFlat(tops: number[], queue: Type[], from: number): Piece[] | null {
+  const t = queue[from];
+  if (t === undefined) return [];
+  const options: { p: Piece; next: number[]; y: number }[] = [];
+  for (const { p, cols } of drops(t)) {
+    const y = Math.min(...cols.map(c => (tops[c.x] ?? 0) - 1 - c.low));
+    if (cols.some(c => (tops[c.x] ?? 0) - 1 - c.low !== y)) continue;
+    const next = [...tops];
+    for (const c of cols) next[c.x] = c.high + y;
+    options.push({ p, next, y: p.y + y });
+  }
+  for (const o of options.sort((a, b) => b.y - a.y)) {
+    const rest = fitFlat(o.next, queue, from + 1);
+    if (rest) return [o.p, ...rest];
+  }
+  return null;
+}
+export function noGaps(b: Board, queue: Type[]): Piece[] | null {
+  const tops = Array.from({ length: W }, (_, x) => { const y = b.findIndex(r => (r[x] ?? 0) !== 0); return y < 0 ? ROWS : y; });
+  const plan = fitFlat(tops, queue, 0);
+  let now = b;
+  return plan?.map(p => { const d = drop(now, p); now = place(now, d).board; return d; }) ?? null;
+}
+const FULL = (1 << W) - 1;
+export function digOut(b: Board, queue: Type[], width = 24): Piece[] | null {
+  interface State { rows: number[]; junk: number; moves: Piece[]; score: number }
+  const rows = b.map(r => r.reduce<number>((m, c, x) => (c === 0 ? m : m | 1 << x), 0));
+  let layer: State[] = [{ rows, junk: b.reduce((m, r, y) => (r.includes('x') ? m | 1 << y : m), 0), moves: [], score: 0 }];
+  for (const t of queue) {
+    const next: State[] = [], seen = new Set<string>();
+    for (const s of layer) for (const { p, rows: shape } of drops(t)) {
+      const hits = (d: number): boolean => shape.some(r => r.y + d >= ROWS || ((s.rows[r.y + d] ?? 0) & r.mask) !== 0);
+      if (hits(0)) continue;
+      let d = 0;
+      while (!hits(d + 1)) d++;
+      const filled = [...s.rows];
+      for (const r of shape) filled[r.y + d] = (filled[r.y + d] ?? 0) | r.mask;
+      const kept: number[] = [], junkRows: boolean[] = [];
+      filled.forEach((r, y) => { if (r !== FULL) { kept.push(r); junkRows.push((s.junk & 1 << y) !== 0); } });
+      while (kept.length < ROWS) { kept.unshift(0); junkRows.unshift(false); }
+      const left = junkRows.filter(Boolean).length, moves = [...s.moves, { ...p, y: p.y + d }];
+      if (left === 0) return moves;
+      const id = kept.join();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const y = junkRows.indexOf(true), gap = FULL & ~(kept[y] ?? 0);
+      let cover = 0, gaps = 0, roof = 0, height = 0;
+      kept.forEach((r, k) => {
+        if (k < y && (r & gap) !== 0) cover++;
+        for (let m = roof & ~r; m !== 0; m &= m - 1) gaps++;
+        roof |= r;
+        if (roof !== 0) height++;
+      });
+      next.push({ rows: kept, junk: junkRows.reduce((m, j, k) => (j ? m | 1 << k : m), 0), moves, score: left * 9 + cover * 4 + gaps * 2 + height });
+    }
+    layer = next.sort((x, y) => x.score - y.score).slice(0, width);
+  }
+  return null;
+}
 export function cleanSpots(b: Board, t: Type): Route[] {
   const h = holes(b), out: Route[] = [];
   for (const { p, keys } of finesse(t).values()) {
