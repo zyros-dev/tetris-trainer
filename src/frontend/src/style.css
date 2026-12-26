@@ -35,27 +35,28 @@ nav { display: flex; gap: 24px }
 .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px } .top .link { flex: none }
 .sub { color: var(--soft); font-size: 18px } .lead { display: grid; gap: 10px; align-content: start } .lead .row { margin-top: 4px }
 .gain b { color: var(--ink) }
-.ranks { margin: 0; flex: none; width: min(660px, 52%) } .ranks ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); height: 178px; align-items: end }
-.ranks li { position: relative; display: grid; align-content: end; justify-items: center } .step { width: 100%; height: calc(46px + var(--up) * 11px); padding-top: 6px; display: grid; justify-items: center; align-content: start; background: color-mix(in srgb, var(--rank) 30%, var(--bg)); border-right: 3px solid var(--bg) } .step .rank { --size: 34px }
+.ranks { margin: 0; flex: none; width: min(660px, 52%) } .ranks ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); height: 180px; align-items: end }
+.ranks li { position: relative; display: grid; align-content: end; justify-items: center } .step { --block: 11px; width: calc(var(--block) * 7); height: calc(var(--block) * (var(--up) + 1)); opacity: .5; background: linear-gradient(to right, transparent calc(100% - 1.5px), var(--bg) 0) 0 0 / var(--block) var(--block), linear-gradient(to bottom, #ffffff40 2px, transparent 0, transparent calc(100% - 1.5px), var(--bg) 0) 0 0 / var(--block) var(--block), var(--rank) } .you .step { opacity: 1 } .ranks li > .rank { --size: 40px; margin-bottom: 1px }
 .ranks span { font-size: 15px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums } .ranks small { min-height: 34px; font-size: 13px; line-height: 1.25; text-align: center; color: var(--soft); padding: 0 3px } .ranks li:first-child { padding-bottom: 34px }
 .ranks em { font-style: normal; font-weight: 700; font-size: 14px; line-height: 1.1; text-align: center; margin-bottom: 9px; position: relative } .ranks em::after { content: ""; position: absolute; left: 50%; bottom: -8px; translate: -50% 0; border: 6px solid transparent; border-bottom: 0; border-top-color: var(--ink) }
-.ranks figcaption { font-size: 13px; color: var(--soft); text-align: right; margin-top: 4px }
+.ranks figcaption { font-size: 13px; color: var(--soft); text-align: right; margin-top: 8px }
 .tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) }
-.tab { display: grid; gap: 6px; justify-items: start; align-content: end; text-align: left; padding: 10px 16px; color: var(--soft); font-size: 15px; line-height: 1.2 } .tab strong { font-size: 20px; color: var(--ink) } .tab .pic { width: 84px; height: 36px; object-fit: contain }
+.tab { display: grid; gap: 6px; justify-items: start; align-content: end; text-align: left; padding: 7px 16px 6px; color: var(--soft); font-size: 15px; line-height: 1.2 } .tab strong { font-size: 20px; color: var(--ink) } .tab .pic { width: 84px; height: 36px; object-fit: contain }
 .tab[aria-pressed=true] { background: var(--board) } .tab:hover strong { text-decoration: underline; text-underline-offset: 4px }
 .tab { grid-template-columns: 1fr auto } .tab > strong, .ladder, .chosen { grid-column: 1 / -1 }
-.ladder { width: 100%; display: grid; grid-template-columns: 1fr 22px; gap: 8px; align-items: center; font-weight: 700 } .ladder i { height: 8px; background: linear-gradient(to right, var(--accent) var(--full), var(--line) var(--full)) }
-.open { background: var(--board); padding: 16px 16px 12px; display: grid; gap: 12px; min-height: 343px; align-content: start; margin-top: calc(-1 * clamp(14px, 2.6vh, 30px)) } .open > .sub { font-size: 15px }
+.ladder { width: 100%; display: grid; grid-template-columns: 1fr 26px; gap: 8px; align-items: center; font-weight: 700 } .ladder i { height: 8px; background: linear-gradient(to right, var(--accent) var(--full), var(--line) var(--full)) }
+.open { background: var(--board); padding: 16px 16px 12px; display: grid; gap: 12px; min-height: 338px; align-content: start; margin-top: calc(-1 * clamp(14px, 2.6vh, 30px)) } .open > .sub { font-size: 15px }
 .cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; align-items: start }
 .col { position: relative; display: grid; gap: 8px; align-content: start } .col h3 { font-size: 18px; margin-bottom: 2px }
 .col .node + .node::before { content: ""; position: absolute; left: 14px; top: -8px; height: 8px; width: 4px; background: var(--ink) }
-.node { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; align-items: center; line-height: 1.15; font-size: 17px; text-align: left } .node > span { display: grid; gap: 4px } .node strong { font-weight: 500 } .node small { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--soft) }
+.node { position: relative; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; align-items: center; line-height: 1.15; font-size: 17px; text-align: left } .node > span { display: grid; gap: 4px } .node strong { font-weight: 500 } .node small { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--soft) }
 .sets { display: flex; gap: 2px; width: 112px } .sets i { flex: 1; height: 6px; background: var(--line) } .sets .on { background: var(--accent) }
 .gD { --rank: #ab98ae } .gC { --rank: #b584d6 } .gB { --rank: #8099f2 } .gA { --rank: #5cc56b } .gS { --rank: #eabf3c } .gSS { --rank: #f39a45 } .gU { --rank: #ff7256 } .gX { --rank: #ff82f4 }
-.rank { --size: 32px; width: var(--size); height: var(--size); flex: none; display: inline-grid; place-items: center; font-size: calc(var(--size) * .6); font-weight: 900; line-height: 1; letter-spacing: -.04em; color: #0d1822; background: linear-gradient(to bottom, #ffffff66 12%, transparent 12%), var(--rank) } .rank:empty { background: none; box-shadow: inset 0 0 0 4px var(--line) } .node .rank:empty { box-shadow: inset 0 0 0 4px var(--ink) } .rank.done { background: var(--ink); color: var(--bg) }
-.tab > .rank { --size: 46px } .ladder .rank { --size: 22px } .node small .rank { --size: 18px } #veil .rank { --size: 100px } .sub .rank, #notes p .rank { --size: 24px; vertical-align: -6px }
+.rank { --size: 34px; width: var(--size); height: var(--size); flex: none; overflow: visible } .rank.ghost { color: var(--line) } .node .ghost { color: var(--stone) } .done { width: 34px; height: 34px; padding: 6px; display: grid; place-items: center; background: var(--ink); color: var(--bg) }
+.sheet { position: absolute; width: 0; height: 0; overflow: hidden }
+.tab > .rank { --size: 52px; margin: -4px -4px 0 0 } .ladder .rank { --size: 26px } .node small .rank { --size: 22px } #veil .rank { --size: 150px; filter: drop-shadow(0 0 22px var(--rank)); animation: land .35s cubic-bezier(.2, 1.5, .4, 1) } .sub .rank, #notes p .rank { --size: 24px; vertical-align: -6px }
 .node:hover strong { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px }
-.node.on > .rank { outline: 4px solid var(--accent); outline-offset: 0 } .node.on strong { font-weight: 700 }
+.node.on > .rank { outline: 3px solid var(--accent); outline-offset: 3px } .node.on strong { font-weight: 700 }
 b svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 3 }
 aside { display: flex; flex-direction: column; gap: 14px }
 
@@ -81,7 +82,7 @@ header { grid-area: 1 / 1; z-index: 1; pointer-events: none } header > * { point
 .dots { display: grid; grid-template-columns: repeat(10, 22px); gap: 6px; margin: 4px 0 } .dots i { width: 22px; height: 22px; box-shadow: inset 0 0 0 3px var(--ink) } .dots .on { background: var(--ink) } .dots .now { background: var(--gold) } .marks .good { background: var(--ink) } .marks .slow { background: linear-gradient(to top, var(--ink) 45%, transparent 45%) } .marks .miss { background: var(--bad); box-shadow: none } .phase .bad { min-height: 1.5em } .last { font-variant-numeric: tabular-nums } .phase .link { justify-self: start }
 .steps { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; min-height: 178px; align-content: start } .steps li { display: grid; grid-template-columns: 72px 24px 1fr; justify-content: start; align-items: center; gap: 12px; font-weight: 700 } .steps svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.5 }
 kbd { font: inherit; font-weight: 900; min-width: 46px; height: 38px; padding: 0 8px; display: grid; place-items: center; box-shadow: inset 0 0 0 3px var(--ink), inset 0 -6px 0 0 var(--ink); padding-bottom: 4px } .steps .done { color: var(--soft); opacity: .55 }
-.node.up > .rank { outline: 4px solid var(--accent) } .node.up strong { font-weight: 700 } .node:disabled { color: var(--soft); cursor: default }
+.node.up > .rank { outline: 3px solid var(--accent); outline-offset: 3px } .node.up strong { font-weight: 700 } .node:disabled { color: var(--soft); cursor: default }
 #fold { position: absolute; right: 12px; top: 50%; width: 36px; height: 60px; display: grid; place-items: center; color: var(--soft); z-index: 1 } #fold svg { width: 12px; fill: none; stroke: currentColor; stroke-width: 2.5 } .folded #fold svg { rotate: 180deg }
 #pad { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 12px 12px } #pad button { height: 52px; display: grid; place-items: center; text-align: center; background: var(--board); font-weight: 700; touch-action: none; border-radius: 4px } #pad svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.5 }
 
@@ -90,6 +91,7 @@ kbd { font: inherit; font-weight: 900; min-width: 46px; height: 38px; padding: 0
 #intro { width: min(540px, calc(100vw - 32px)); border: 0; padding: clamp(24px, 4vw, 40px); background: var(--board); color: var(--ink) } #intro[open] { display: grid; gap: 18px } #intro h1 { font-size: clamp(26px, 2.6vw, 34px) } #intro::backdrop { background: color-mix(in srgb, var(--bg) 70%, transparent) }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px } .row .link { align-self: center }
 #introSettings { justify-self: start; border: 0; color: var(--soft); text-decoration: underline; text-underline-offset: 4px }
+@keyframes land { from { scale: 2.2; opacity: 0 } }
 @keyframes from-left { from { translate: -100% 0 } }
 #settings::backdrop { background: transparent } dialog p { color: var(--soft) } #mine { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; min-height: 52px } #mine .go { padding: 12px 20px }
 .range { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px } .range span { display: flex; align-items: center; gap: 8px } .range output { color: var(--soft); width: 54px }

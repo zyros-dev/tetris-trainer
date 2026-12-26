@@ -5,6 +5,7 @@ import type { Branch, Dare, Id, Letter } from '../train/tree';
 import { SPEEDS, usualSpeed } from '../train/rate';
 import type { Account } from '../sync/sync';
 import { esc } from './dom';
+import { badge } from './ranks';
 import { ACTIONS, BIND_LIST, keyName } from './input';
 import type { Bind } from './input';
 import { SLIDERS, ZYROS, isMine, sameSetup, shownValue, unitText } from './settings';
@@ -26,12 +27,11 @@ export function keySteps(keys: readonly Key[], binds: Record<Bind, string>): str
   steps.push(['Tap', 'hard']);
   return `<ol class="steps">${steps.map(([act, bind]) => `<li><kbd>${esc(keyName(binds[bind]))}</kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SIGNS[bind] ?? ''}"/></svg><span>${act === 'Hold' ? `Hold to the ${bind} wall` : ACTIONS[bind]}</span></li>`).join('')}</ol>`;
 }
-export const badge = (l: Letter | null, label = ''): string => `<b class="rank${l === null ? '' : ` g${l}`}" role="img" aria-label="${label}${l ?? 'Not tried yet'}">${l ?? ''}</b>`;
 function aim(p: Profile, id: Id): string {
   const t = towards(id, p.grades, p.passes);
   if (t === null) return 'You\'ve reached the top grade here. Keep it sharp.';
   if (p.grades[id] === undefined) return SKILLS[id].why;
-  return `${plural(t.need - t.have, 'more set')} at ${String(limitFor(id, t.next))} s a puzzle for ${badge(t.next)}`;
+  return `${plural(t.need - t.have, 'more set')} at ${String(limitFor(id, t.next))} s a puzzle for ${badge(t.next, '', true)}`;
 }
 export const setBar = (have: number, need: number): string => `<span class="sets" role="img" aria-label="${String(have)} of ${String(need)}">${Array.from({ length: need }, (_, i) => `<i class="${i < have ? 'on' : ''}"></i>`).join('')}</span>`;
 function standing(p: Profile, b: Branch): { grade: Letter | null; next: Letter | null; part: number } {
@@ -41,7 +41,7 @@ function standing(p: Profile, b: Branch): { grade: Letter | null; next: Letter |
 }
 const CHANGES: Record<Exclude<Letter, 'D'>, string> = { C: 'Play faster', B: 'Leave fewer gaps', A: 'Start T‑spins', S: 'Land more T‑spins', SS: 'Chain attacks', U: 'Play faster', X: 'Never drop the chain' };
 function ranks(p: Profile): string {
-  const you = usualSpeed(p.runs), steps = RANKS.map((l, i) => `<li class="g${l}${you?.rank === l ? ' you' : ''}" style="--up:${String(i)}">${you?.rank === l ? '<em>Your speed</em>' : ''}<div class="step">${badge(l)}</div><span>${SPEEDS[l].toFixed(1)}</span>${l === 'D' ? '' : `<small>${CHANGES[l]}</small>`}</li>`).join('');
+  const you = usualSpeed(p.runs), steps = RANKS.map((l, i) => `<li class="g${l}${you?.rank === l ? ' you' : ''}" style="--up:${String(i)}">${you?.rank === l ? '<em>Your speed</em>' : ''}${badge(l)}<div class="step"></div><span>${SPEEDS[l].toFixed(1)}</span>${l === 'D' ? '' : `<small>${CHANGES[l]}</small>`}</li>`).join('');
   return `<figure class="ranks"><ol>${steps}</ol><figcaption>Pieces a second and the biggest change at each TETR.IO rank</figcaption></figure>`;
 }
 function climbed(p: Profile): string {
@@ -51,16 +51,16 @@ function climbed(p: Profile): string {
 export const branchOf = (id: Id): string => BRANCHES.find(b => b.columns.some(c => c.ids.includes(id)))?.name ?? '';
 function dares(p: Profile, kind: Dare, mixing: boolean): string {
   const done = kind === 'doubles' ? p.twists : p.quads;
-  return `<div class="col"><h3>In 40 lines</h3>${DARES[kind].goals.map(n => `<button class="node" data-dare="${kind}" data-count="${String(n)}"${mixing ? ' disabled' : ''}><b class="rank${done.includes(n) ? ' done' : ''}">${done.includes(n) ? tick : ''}</b><span><strong>${kind === 'doubles' ? plural(n, 'double') : `${String(n)} four-liners in a row`}</strong></span></button>`).join('')}</div>`;
+  return `<div class="col"><h3>In 40 lines</h3>${DARES[kind].goals.map(n => `<button class="node" data-dare="${kind}" data-count="${String(n)}"${mixing ? ' disabled' : ''}>${done.includes(n) ? `<b class="done">${tick}</b>` : badge(null)}<span><strong>${kind === 'doubles' ? plural(n, 'double') : `${String(n)} four-liners in a row`}</strong></span></button>`).join('')}</div>`;
 }
 export function tree(p: Profile, up: Id, mixing: boolean, opened: string): string {
   const node = (id: Id): string => {
     const g = p.grades[id], on = mixing && p.ticked.includes(id), t = towards(id, p.grades, p.passes);
-    return `<button class="node${on ? ' on' : ''}${!mixing && id === up ? ' up' : ''}" data-tick="${id}"${mixing ? ` aria-pressed="${String(on)}"` : ''}>${badge(g ?? null)}<span><strong>${SKILLS[id].name}</strong>${t && g !== undefined ? `<small>${setBar(t.have, t.need)}${badge(t.next, 'Next: ')}</small>` : ''}</span></button>`;
+    return `<button class="node${on ? ' on' : ''}${!mixing && id === up ? ' up' : ''}" data-tick="${id}"${mixing ? ` aria-pressed="${String(on)}"` : ''}>${badge(g ?? null)}<span><strong>${SKILLS[id].name}</strong>${t && g !== undefined ? `<small>${setBar(t.have, t.need)}${badge(t.next, 'Next: ', true)}</small>` : ''}</span></button>`;
   };
   const tabs = BRANCHES.map(b => {
     const { grade, next, part } = standing(p, b), chosen = b.columns.reduce((n, c) => n + c.ids.filter(id => p.ticked.includes(id)).length, 0);
-    return `<button class="tab" data-branch="${b.name}" aria-pressed="${String(b.name === opened)}">${picture(b.picture)}${badge(grade)}<strong>${b.name}</strong><span class="ladder"><i style="--full:${String(part)}%"></i>${next ? badge(next, 'Next: ') : ''}</span>${mixing && chosen > 0 ? `<span class="chosen">${String(chosen)} chosen</span>` : ''}</button>`;
+    return `<button class="tab" data-branch="${b.name}" aria-pressed="${String(b.name === opened)}">${picture(b.picture)}${badge(grade)}<strong>${b.name}</strong><span class="ladder"><i style="--full:${String(part)}%"></i>${next ? badge(next, 'Next: ', true) : ''}</span>${mixing && chosen > 0 ? `<span class="chosen">${String(chosen)} chosen</span>` : ''}</button>`;
   }).join('');
   const branch = BRANCHES.find(b => b.name === opened) ?? BRANCHES[0], kind: Dare | null = opened === DARES.doubles.branch ? 'doubles' : opened === DARES.quads.branch ? 'quads' : null;
   const cols = branch ? `${branch.columns.map(c => `<div class="col">${c.name === null ? '' : `<h3>${c.name}</h3>`}${c.ids.map(node).join('')}</div>`).join('')}${kind ? dares(p, kind, mixing) : ''}` : '';

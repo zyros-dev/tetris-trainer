@@ -15,8 +15,9 @@ import { pace, paceRank } from '../train/rate';
 import { byId, esc } from './dom';
 import { ACTIONS, ACTION_LIST, BIND_LIST, Input, isBind, keyName } from './input';
 import type { Action, Bind } from './input';
-import { badge, branchOf, goals, keySteps, setBar, profileButtons, seconds, settings as settingsPage, tree } from './screens';
+import { branchOf, goals, keySteps, setBar, profileButtons, seconds, settings as settingsPage, tree } from './screens';
 import { ZYROS, isSlider, loadSettings, saveSettings, setShown, setupOf, shownValue, unitText } from './settings';
+import { badge, defineRanks } from './ranks';
 import { play as sounds, sound } from './sound';
 import { LIP, drawBoard, drawPieces, readColours } from './view';
 import type { Flash } from './view';
@@ -152,7 +153,7 @@ function showNotes(): void {
   if (screen !== 'practice' || !session) return;
   const s = SKILLS[session.id], { phase, limit } = session;
   if (result) {
-    const t = towards(session.id, profile.grades, profile.passes), left = t ? `${setBar(t.have, t.need)}<p>${String(t.have)} of ${String(t.need)} sets passed towards ${badge(t.next)}</p>` : '';
+    const t = towards(session.id, profile.grades, profile.passes), left = t ? `${setBar(t.have, t.need)}<p>${String(t.have)} of ${String(t.need)} sets passed towards ${badge(t.next, '', true)}</p>` : '';
     const change = before === undefined || result.seconds === null ? '' : `<p>${result.seconds < before ? `${(before - result.seconds).toFixed(1)} s faster than your best` : `Your best is ${before.toFixed(1)} s`}</p>`;
     notes.innerHTML = `<h1>${s.name}</h1><p>${result.seconds === null ? `A ${result.target} needs ${String(NEED)} of your last ${String(WINDOW)} under ${String(limit)} s. It comes round again later.${had === undefined ? '' : ` You keep your ${had}.`}` : `${result.seconds.toFixed(1)} seconds a puzzle`}</p>${left}${change}`;
     return;
@@ -325,6 +326,7 @@ darkSystem.addEventListener('change', recolour);
 new MutationObserver(recolour).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 new ResizeObserver(layout).observe(stage);
 
+defineRanks();
 apply();
 if (profile.runs.length === 0 && profile.goal === null) { onboarding = true; startRun('attack'); intro.showModal(); } else home();
 requestAnimationFrame(frame);
