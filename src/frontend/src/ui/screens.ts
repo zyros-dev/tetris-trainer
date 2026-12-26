@@ -31,10 +31,11 @@ function bars(run: RunLog): string {
     <p class="key">Time you took on each of your ${String(run.bars.length)} pieces<span><i class="m1"></i>Paused</span><span><i class="m2"></i>Extra presses</span></p>`;
 }
 function headline(p: Profile): string {
-  const run = p.runs.at(-1), first = p.runs[0];
+  const run = p.runs.at(-1), timed = p.runs.filter(x => x.attack === null), first = timed[0];
   if (!run) return '<h1>Pick an exercise</h1><p class="sub">A 40-line run grades the first two branches for you.</p>';
-  const lost = Math.round(run.paused / 1000), best = Math.min(...p.runs.map(r => r.ms)), won = first === undefined ? 0 : first.ms - best;
-  const history = p.runs.length < 2 ? '' : `<p class="sub">Best ${seconds(best)}${won >= 100 ? `, ${seconds(won)} s faster than your first` : ''}. ${plural(p.runs.length, 'run')} so far.</p>`;
+  const lost = Math.round(run.paused / 1000), best = Math.min(...timed.map(r => r.ms)), won = first === undefined ? 0 : first.ms - best;
+  const history = timed.length < 2 ? '' : `<p class="sub">Best ${seconds(best)}${won >= 100 ? `, ${seconds(won)} s faster than your first` : ''}. ${plural(timed.length, 'run')} so far.</p>`;
+  if (run.attack !== null) return `<h1>${String(run.attack)} attack in 40 lines</h1><p class="sub">It took ${seconds(run.ms)} seconds. Run 40 lines to go for time.</p>`;
   return `<h1>${seconds(run.ms)} seconds${lost > 0 ? `, and ${String(lost)} of them ${lost === 1 ? 'was a pause' : 'were pauses'}` : ''}</h1>${history}`;
 }
 export function tree(p: Profile, offered: Id[]): string {
@@ -48,7 +49,7 @@ export function tree(p: Profile, offered: Id[]): string {
     <div class="cols${b.columns.length > 1 ? ' many' : ''}">${b.columns.map(c => `<div class="col">${c.name === null ? '' : `<h3>${c.name}</h3>`}${c.ids.map(node).join('')}</div>`).join('')}${b.goal === 'tspins' ? twists : ''}</div></section>`).join('');
   const shown = [...new Set([...p.ticked, ...offered])].slice(0, 5), n = p.ticked.length;
   const next = shown.map(id => { const on = p.ticked.includes(id); return `<button class="pick" data-tick="${id}" aria-pressed="${String(on)}"><b>${on ? tick : ''}</b><span><strong>${SKILLS[id].name}</strong>${reason(p, id, run)}</span></button>`; }).join('');
-  return `<div id="tree"><div class="top"><div>${headline(p)}</div><button class="link" id="run40">${run ? 'Run 40 lines again' : 'Run 40 lines'}</button></div>${run ? bars(run) : ''}
+  return `<div id="tree"><div class="top"><div>${headline(p)}</div><button class="link" id="run40">Run 40 lines</button></div>${run ? bars(run) : ''}
     <div class="below"><div class="branches">${branches}</div>
     <aside><h2>Work on next</h2>${next}<button class="go" id="practise"${n === 0 ? ' disabled' : ''}>${n === 0 ? 'Tick an exercise' : n === 1 ? 'Practise this' : n === 2 ? 'Practise these two' : `Practise these ${String(n)}`}</button><button class="link" id="changeGoal">${p.goal === null ? 'Set a goal' : `Goal: ${GOALS[p.goal].name}`}</button></aside></div></div>`;
 }

@@ -1,3 +1,5 @@
+import { Attack } from '../src/engine/attack';
+import type { LockInfo } from '../src/engine/game';
 import { assert, test } from 'vitest';
 import { mulberry } from '../src/engine/game';
 import { reconcile } from '../src/sync/merge';
@@ -58,4 +60,15 @@ test('typed numbers stay in range and the preset can be picked', () => {
   assert.ok(!sameSetup(s, ZYROS));
   Object.assign(s, setupOf(ZYROS));
   assert.ok(sameSetup(s, ZYROS)); assert.strictEqual(s.keys.pause, 'Escape');
+});
+test('attack follows Tetra League', () => {
+  const clear = (lines: number, more: Partial<LockInfo> = {}): LockInfo => ({ type: 'T', piece: { t: 'T', r: 0, x: 0, y: 0, kick: 0 }, cells: [], before: [], cleared: [], lines, spin: null, straight: true, stuck: false, presses: 0, ms: 0, newHoles: 0, allClear: false, ...more });
+  const sent = (...moves: LockInfo[]): number[] => { const a = new Attack(); return moves.map(m => { const was = a.total; a.add(m); return a.total - was; }); };
+  const none = clear(0), tsd = clear(2, { spin: 'full' });
+  assert.deepEqual(sent(clear(1), none, clear(2), none, clear(3), none, clear(4)), [0, 0, 1, 0, 2, 0, 4]);
+  assert.deepEqual(sent(clear(1, { spin: 'full' }), none, tsd, none, clear(3, { spin: 'full' })), [2, 0, 5, 0, 7]);
+  assert.deepEqual(sent(tsd, tsd, tsd), [4, 6, 7]);
+  assert.deepEqual(sent(clear(1), clear(1), clear(1)), [0, 0, 1]);
+  assert.deepEqual(sent(tsd, none, tsd, none, tsd, none, tsd, none, tsd, none, clear(1)), [4, 0, 5, 0, 5, 0, 5, 0, 5, 0, 4]);
+  assert.deepEqual(sent(clear(2, { allClear: true })), [6]);
 });

@@ -7,7 +7,7 @@ export interface Piece { t: Type; x: number; y: number; r: number; kick?: number
 export type Spin = 'full' | 'mini' | null;
 export interface LockInfo {
   type: Type; piece: Piece; cells: Cell[]; before: Board; cleared: number[]; lines: number; spin: Spin;
-  straight: boolean;
+  straight: boolean; stuck: boolean;
   presses: number; ms: number; newHoles: number; allClear: boolean;
 }
 export const TYPES: Type[] = ['I', 'J', 'L', 'O', 'S', 'T', 'Z'];
@@ -191,9 +191,10 @@ export class Game {
     if (!p) return;
     const before = this.board, spin = tspin(before, p, this.rotated), h0 = holes(before);
     const { board, cleared } = place(before, p);
+    const stuck = this.rotated && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx = 0, dy = 0]) => !shift(before, p, dx, dy));
     const straight = !this.usedSoft && drop(before, { ...p, y: spawn(p.t).y }).y === p.y;
     this.board = board; this.lines += cleared.length; this.pieces++;
-    const info: LockInfo = { type: p.t, piece: p, cells: cellsOf(p), before, cleared, lines: cleared.length, spin, straight, presses: this.presses, ms: this.time - this.born, newHoles: Math.max(0, holes(board) - h0), allClear: cleared.length > 0 && isEmpty(board) };
+    const info: LockInfo = { type: p.t, piece: p, cells: cellsOf(p), before, cleared, lines: cleared.length, spin, straight, stuck, presses: this.presses, ms: this.time - this.born, newHoles: Math.max(0, holes(board) - h0), allClear: cleared.length > 0 && isEmpty(board) };
     this.next();
     this.onLock(info);
   }

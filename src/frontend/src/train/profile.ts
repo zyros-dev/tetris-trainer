@@ -2,7 +2,7 @@ import { BRANCHES, isGoal, isId, isLetter } from './tree';
 import type { Goal, Id, Letter } from './tree';
 
 export type Mark = 0 | 1 | 2;
-export interface RunLog { at: number; ms: number; doubles: number; paused: number; pauses: number; extra: number; gaps: number; bars: [ms: number, mark: Mark][] }
+export interface RunLog { at: number; ms: number; doubles: number; attack: number | null; paused: number; pauses: number; extra: number; gaps: number; bars: [ms: number, mark: Mark][] }
 export interface Profile {
   v: 2; goal: Goal | null; grades: Partial<Record<Id, Letter>>; best: Partial<Record<Id, number>>;
   ticked: Id[]; runs: RunLog[]; twists: number[]; sets: number; at: number;
@@ -29,7 +29,7 @@ export function parseProfile(raw: unknown): Profile {
   p.twists = list(raw['twists']).map(v => num(v)).filter(v => v > 0);
   p.sets = num(raw['sets']); p.at = num(raw['at']);
   p.runs = list(raw['runs']).filter(isRecord).slice(-KEEP_RUNS).map(r => ({
-    at: num(r['at']), ms: num(r['ms']), doubles: num(r['doubles']), paused: num(r['paused']), pauses: num(r['pauses']), extra: num(r['extra']), gaps: num(r['gaps']),
+    at: num(r['at']), ms: num(r['ms']), doubles: num(r['doubles']), attack: typeof r['attack'] === 'number' ? num(r['attack']) : null, paused: num(r['paused']), pauses: num(r['pauses']), extra: num(r['extra']), gaps: num(r['gaps']),
     bars: list(r['bars']).filter((b): b is unknown[] => Array.isArray(b)).map((b): [number, Mark] => [num(b[0]), b[1] === 1 ? 1 : b[1] === 2 ? 2 : 0]),
   })).filter(r => r.ms > 0);
   return p;

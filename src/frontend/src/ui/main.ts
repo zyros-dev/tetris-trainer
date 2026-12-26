@@ -5,7 +5,7 @@ import { Sync } from '../sync/sync';
 import { readStore, writeStore } from '../sync/storage';
 import { KEEP_RUNS, parseProfile } from '../train/profile';
 import type { Profile } from '../train/profile';
-import { MINUTE, Run, TESTS, TEST_LIST } from '../train/run';
+import { MINUTE, OPENING, Run, TESTS } from '../train/run';
 import type { Test } from '../train/run';
 import { PHASES, Session } from '../train/session';
 import type { Result } from '../train/session';
@@ -97,18 +97,18 @@ function finishRun(): void {
   const r = run;
   if (!r) return;
   Object.assign(profile.grades, r.grades());
-  if (r.test === 'forty') {
+  if (r.test !== 'dig') {
     profile.runs = [...profile.runs, r.log(Date.now())].slice(-KEEP_RUNS);
     for (const n of TWISTS) if (r.doubles >= n && !profile.twists.includes(n)) profile.twists.push(n);
   }
-  save(); sync.note('run', { test: r.test, ms: Math.round(r.ms), score: r.score, doubles: r.doubles }); void sync.push();
+  save(); sync.note('run', { test: r.test, ms: Math.round(r.ms), score: r.test === 'attack' ? r.attack.total : r.score, doubles: r.doubles }); void sync.push();
   sounds.pass(); showNotes(); setBeat('result', 0);
 }
 function afterRun(): void {
   const r = run;
   if (!r) return;
   if (onboarding) {
-    const following = TEST_LIST[TEST_LIST.indexOf(r.test) + 1];
+    const following = OPENING[OPENING.indexOf(r.test) + 1];
     if (following === undefined) go('goals'); else startRun(following);
   } else home();
 }
@@ -124,13 +124,17 @@ function effects(info: LockInfo): void {
 
 const dots = (n: number, of: number): string => `<div class="dots" role="img" aria-label="${String(n)} of ${String(of)}">${Array.from({ length: of }, (_, i) => `<i class="${i < n ? 'on' : i === n ? 'now' : ''}"></i>`).join('')}</div>`;
 function runNotes(r: Run): string {
-  const t = TESTS[r.test], first = profile.runs[0], best = Math.min(...profile.runs.map(x => x.ms)), forty = r.test === 'forty';
-  const doubles = `<p>${String(r.doubles)} of ${String(twist)} T-spin doubles</p>${dots(Math.min(r.doubles, twist), twist)}`;
+  const t = TESTS[r.test], timed = profile.runs.filter(x => x.attack === null), first = timed[0], best = Math.min(...timed.map(x => x.ms));
+  const doubles = twist > 0 ? `<p>${String(r.doubles)} of ${String(twist)} T-spin doubles</p>${dots(Math.min(r.doubles, twist), twist)}` : '';
   if (r.over) {
-    const compare = forty && twist === 0 && profile.runs.length > 1 && first !== undefined ? `<p>${r.ms <= best ? 'This is your best run.' : `Your best is ${seconds(best)}.`} Your first was ${seconds(first.ms)}.</p>` : '';
-    return `<h1>${forty ? `${seconds(r.ms)} seconds` : `${String(r.score)} ${t.unit}`}</h1>${twist > 0 ? doubles : compare}<button class="go" id="onwards">${onboarding ? 'Next test' : 'See the tree'}</button>${onboarding ? '<button class="link" id="skipTests">Skip the other tests</button>' : ''}`;
+    const compare = r.test === 'forty' && twist === 0 && timed.length > 1 && first !== undefined ? `<p>${r.ms <= best ? 'This is your best run.' : `Your best is ${seconds(best)}.`} Your first was ${seconds(first.ms)}.</p>` : '';
+    const title = r.test === 'attack' ? `${String(r.attack.total)} attack` : r.test === 'dig' ? `${String(r.dug)} rows cleared` : `${seconds(r.ms)} seconds`;
+    const more = onboarding && r.test === 'attack';
+    return `<h1>${title}</h1>${r.test === 'attack' ? `<p>40 lines in ${seconds(r.ms)}</p>` : ''}${doubles}${compare}<button class="go" id="onwards">${more ? 'Next: dig for a minute' : onboarding ? 'Pick a goal' : 'See the tree'}</button>${more ? '<button class="link" id="skipTests">Skip digging</button>' : ''}`;
   }
-  return `<h1>${twist > 0 ? `${String(twist)} T-spin double${twist > 1 ? 's' : ''} in 40 lines` : t.name}</h1><p class="clock" id="clock"></p>${forty ? `<p>${String(r.score)} ${t.unit}</p>${dots(Math.min(40, r.lines), 40)}` : `<p>${String(r.score)} ${t.unit}</p>`}${twist > 0 ? doubles : ''}<p class="faint">Press ${esc(keyName(settings.keys.restart))} to start again</p>`;
+  const { last: hit, total } = r.attack;
+  const attack = r.test === 'attack' ? `<p class="attack"><strong>${String(total)}</strong> attack</p><p class="hit">${hit === null ? '' : `${hit.name} <b>+${String(hit.sent)}</b>`}</p>` : '';
+  return `<h1>${twist > 0 ? `${String(twist)} T-spin double${twist > 1 ? 's' : ''} in 40 lines` : t.name}</h1>${attack}<p class="clock" id="clock"></p><p>${String(r.score)} ${t.unit}</p>${r.test === 'dig' ? '' : dots(Math.min(40, r.lines), 40)}${doubles}<p class="faint">Press ${esc(keyName(settings.keys.restart))} to start again</p>`;
 }
 function showNotes(): void {
   if (screen === 'run' && run && beat === 'ready') { notes.innerHTML = ''; return; }
@@ -178,9 +182,9 @@ function frame(now: number): void {
   last = now;
   if (!paused && !dialog.open && beatMs > 0) { beatMs -= ms; if (beatMs <= 0) { if (beat === 'wait') setBeat('go'); else if (beat === 'result') onwards(); } }
   if (live()) { input.tick(ms); if (screen === 'practice') session?.tick(ms); else run?.tick(ms); }
-  if (screen === 'practice') session?.idle(3); else if (screen === 'run') run?.idle(3);
+  if (screen === 'practice') session?.idle(3);
   const clock = document.getElementById('clock');
-  if (clock && run) clock.textContent = run.test === 'forty' ? seconds(run.ms) : `${String(Math.ceil((MINUTE - run.ms) / 1000))} s left`;
+  if (clock && run) clock.textContent = run.test !== 'dig' ? seconds(run.ms) : `${String(Math.ceil((MINUTE - run.ms) / 1000))} s left`;
   nudge = nudge < 0.2 ? 0 : nudge * 0.8;
   flash = flash.map(f => ({ ...f, life: f.life - ms / 220 })).filter(f => f.life > 0);
   draw();
@@ -299,7 +303,7 @@ new MutationObserver(recolour).observe(root, { attributes: true, attributeFilter
 new ResizeObserver(layout).observe(stage);
 
 apply();
-if (profile.runs.length === 0 && profile.goal === null) { onboarding = true; startRun('forty'); intro.showModal(); } else home();
+if (profile.runs.length === 0 && profile.goal === null) { onboarding = true; startRun('attack'); intro.showModal(); } else home();
 requestAnimationFrame(frame);
 if (import.meta.env['VITE_ACCOUNTS'] === '1') void sync.connect();
 
