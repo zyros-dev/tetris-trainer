@@ -30,6 +30,12 @@
   <aside id="notes" aria-live="polite"></aside>
   <div id="pad"></div>
 </main>
+<dialog id="intro" aria-labelledby="introTitle">
+  <h1 id="introTitle">Let's start by benchmarking where you're at</h1>
+  <p>You'll play 40 lines, then a minute each of attacking, digging and all clears. Your results fill in a skill tree and suggest something to practise.</p>
+  <div class="row"><button class="go" id="startTests" autofocus>Start with 40 lines</button><button class="link" id="skipTests">Skip</button></div>
+  <button class="link" id="introSettings">Set up my controls first</button>
+</dialog>
 <dialog id="settings"></dialog>
 <script type="module" src="./src/ui/main.ts"></script>
 </body>

@@ -2,11 +2,13 @@ import type { Game } from '../engine/game';
 
 export type Action = 'left' | 'right' | 'soft' | 'hard' | 'cw' | 'ccw' | 'flip' | 'hold';
 export interface Handling { das: number; arr: number; sdf: number }
-export const DEFAULT_KEYS: Record<Action, string> = { left: 'ArrowLeft', right: 'ArrowRight', soft: 'ArrowDown', hard: 'Space', cw: 'ArrowUp', ccw: 'KeyZ', flip: 'KeyA', hold: 'KeyC' };
-export const ACTIONS: Record<Action, string> = { left: 'Move left', right: 'Move right', soft: 'Soft drop', hard: 'Hard drop', cw: 'Turn right', ccw: 'Turn left', flip: 'Turn around', hold: 'Hold' };
+export type Bind = Action | 'pause' | 'restart';
+export const DEFAULT_KEYS: Record<Bind, string> = { pause: 'Escape', restart: 'KeyR', left: 'ArrowLeft', right: 'ArrowRight', soft: 'ArrowDown', hard: 'Space', cw: 'ArrowUp', ccw: 'KeyZ', flip: 'KeyA', hold: 'KeyC' };
+export const ACTIONS: Record<Bind, string> = { pause: 'Pause', restart: 'Restart', left: 'Move left', right: 'Move right', soft: 'Soft drop', hard: 'Hard drop', cw: 'Turn right', ccw: 'Turn left', flip: 'Turn around', hold: 'Hold' };
 export const ACTION_LIST: readonly Action[] = ['left', 'right', 'soft', 'hard', 'cw', 'ccw', 'flip', 'hold'];
-export const isAction = (v: unknown): v is Action => ACTION_LIST.some(a => a === v);
-const ARROWS: Record<string, string> = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down' };
+export const BIND_LIST: readonly Bind[] = [...ACTION_LIST, 'pause', 'restart'];
+export const isBind = (v: unknown): v is Bind => BIND_LIST.some(a => a === v);
+const ARROWS: Record<string, string> = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Escape: 'Esc' };
 export const keyName = (c: string): string => ARROWS[c] ?? c.replace(/^(Key|Digit)/, '').replace(/(Left|Right)$/, ' $1');
 
 export class Input {

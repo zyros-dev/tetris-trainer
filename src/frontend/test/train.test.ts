@@ -5,7 +5,7 @@ import { newProfile, parseProfile } from '../src/train/profile';
 import { Run } from '../src/train/run';
 import { Session } from '../src/train/session';
 import { suggest } from '../src/train/tree';
-import { isMine, loadSettings, setupOf } from '../src/ui/settings';
+import { ZYROS, isMine, loadSettings, sameSetup, setShown, setupOf } from '../src/ui/settings';
 import { must, play } from './keys';
 
 const nothing = (): void => undefined;
@@ -49,4 +49,13 @@ test('a saved profile keeps its own copy of the setup', () => {
   assert.ok(!isMine(s)); assert.strictEqual(s.mine.keys.hold, 'KeyC');
   Object.assign(s, setupOf(s.mine));
   assert.ok(isMine(s)); assert.strictEqual(s.das, 90);
+});
+test('typed numbers stay in range and the preset can be picked', () => {
+  const s = loadSettings();
+  setShown(s, 'das', 9999); assert.strictEqual(s.das, 333);
+  setShown(s, 'arr', NaN); assert.strictEqual(s.arr, 20);
+  setShown(s, 'volume', 35); assert.strictEqual(s.volume, 0.35);
+  assert.ok(!sameSetup(s, ZYROS));
+  Object.assign(s, setupOf(ZYROS));
+  assert.ok(sameSetup(s, ZYROS)); assert.strictEqual(s.keys.pause, 'Escape');
 });

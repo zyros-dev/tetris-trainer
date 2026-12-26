@@ -12,25 +12,26 @@ import type { Result } from '../train/session';
 import { GOALS, SKILLS, TWISTS, isGoal, isId, rank, suggest } from '../train/tree';
 import type { Goal, Id } from '../train/tree';
 import { byId, esc } from './dom';
-import { ACTIONS, ACTION_LIST, Input, isAction } from './input';
-import type { Action } from './input';
+import { ACTIONS, ACTION_LIST, BIND_LIST, Input, isBind, keyName } from './input';
+import type { Action, Bind } from './input';
 import { goals, profileButtons, seconds, settings as settingsPage, tree } from './screens';
-import { isSlider, loadSettings, saveSettings, setupOf, sliderText } from './settings';
+import { ZYROS, isSlider, loadSettings, saveSettings, setShown, setupOf, shownValue, unitText } from './settings';
 import { play as sounds, sound } from './sound';
 import { LIP, drawBoard, drawPieces, readColours } from './view';
 import type { Flash } from './view';
+import type { Setup } from './settings';
 
 const page = byId('page', HTMLElement), playArea = byId('play', HTMLElement), stage = byId('stage', HTMLElement), notes = byId('notes', HTMLElement), veil = byId('veil', HTMLElement), pad = byId('pad', HTMLElement);
 const board = byId('board', HTMLCanvasElement), hold = byId('hold', HTMLCanvasElement), next = byId('next', HTMLCanvasElement), holdBox = byId('holdBox', HTMLElement);
-const back = byId('back', HTMLButtonElement), themeBtn = byId('themeBtn', HTMLButtonElement), fold = byId('fold', HTMLButtonElement), dialog = byId('settings', HTMLDialogElement);
-const root = document.documentElement, narrow = matchMedia('(max-width: 820px)'), touch = matchMedia('(pointer: coarse)'), darkSystem = matchMedia('(prefers-color-scheme: dark)');
+const back = byId('back', HTMLButtonElement), themeBtn = byId('themeBtn', HTMLButtonElement), fold = byId('fold', HTMLButtonElement), dialog = byId('settings', HTMLDialogElement), intro = byId('intro', HTMLDialogElement);
+const root = document.documentElement, narrow = matchMedia('(max-width: 900px)'), touch = matchMedia('(pointer: coarse)'), darkSystem = matchMedia('(prefers-color-scheme: dark)');
 
 type Screen = 'tree' | 'goals' | 'practice' | 'run';
 type Beat = 'ready' | 'go' | 'wait' | 'result';
 let screen: Screen = 'tree', beat: Beat = 'ready', beatMs = 0, paused = false, folded = false;
 let session: Session | null = null, run: Run | null = null, twist = 0, onboarding = false;
 let queue: Id[] = [], turn = 0, sinceRun = 0, note: string | null = null, result: Result | null = null, before: number | undefined;
-let flash: Flash[] = [], nudge = 0, rebinding: Action | null = null;
+let flash: Flash[] = [], nudge = 0, rebinding: Bind | null = null;
 const SETS_PER_RUN = 4;
 
 const settings = loadSettings();
@@ -129,10 +130,10 @@ function runNotes(r: Run): string {
     const compare = forty && twist === 0 && profile.runs.length > 1 && first !== undefined ? `<p>${r.ms <= best ? 'This is your best run.' : `Your best is ${seconds(best)}.`} Your first was ${seconds(first.ms)}.</p>` : '';
     return `<h1>${forty ? `${seconds(r.ms)} seconds` : `${String(r.score)} ${t.unit}`}</h1>${twist > 0 ? doubles : compare}<button class="go" id="onwards">${onboarding ? 'Next test' : 'See the tree'}</button>${onboarding ? '<button class="link" id="skipTests">Skip the other tests</button>' : ''}`;
   }
-  return `<h1>${twist > 0 ? `${String(twist)} T-spin double${twist > 1 ? 's' : ''} in 40 lines` : t.name}</h1><p class="clock" id="clock"></p>${forty ? `<p>${String(r.score)} ${t.unit}</p>${dots(Math.min(40, r.lines), 40)}` : `<p>${String(r.score)} ${t.unit}</p>`}${twist > 0 ? doubles : ''}<p class="faint">Press R to start again</p>`;
+  return `<h1>${twist > 0 ? `${String(twist)} T-spin double${twist > 1 ? 's' : ''} in 40 lines` : t.name}</h1><p class="clock" id="clock"></p>${forty ? `<p>${String(r.score)} ${t.unit}</p>${dots(Math.min(40, r.lines), 40)}` : `<p>${String(r.score)} ${t.unit}</p>`}${twist > 0 ? doubles : ''}<p class="faint">Press ${esc(keyName(settings.keys.restart))} to start again</p>`;
 }
 function showNotes(): void {
-  if (screen === 'run' && run && beat === 'ready') { notes.innerHTML = onboarding && run.test === 'forty' ? '<p>Short tests grade your skill tree, starting with 40 lines.</p>' : ''; return; }
+  if (screen === 'run' && run && beat === 'ready') { notes.innerHTML = ''; return; }
   if (screen === 'run' && run) { notes.innerHTML = runNotes(run); return; }
   if (screen !== 'practice' || !session) return;
   const s = SKILLS[session.id], ph = PHASES[session.phase];
@@ -144,7 +145,7 @@ function showNotes(): void {
   notes.innerHTML = `<h1>${s.name}</h1><p>${s.tip}</p><div class="phase"><h2>${ph.name}</h2><p class="${note === null ? '' : 'bad'}">${note === null ? ph.line : esc(note)}</p>${dots(session.done, session.count)}</div>`;
 }
 function veilHtml(): string {
-  if (paused) return '<strong>Paused</strong><span>Press any key to go on, Esc to leave</span>';
+  if (paused) return '<strong>Paused</strong><span>Press any key to go on</span>';
   if (beat === 'ready' && run) return `<strong>${twist > 0 ? `${String(twist)} T-spin double${twist > 1 ? 's' : ''}` : TESTS[run.test].name}</strong><span>${twist > 0 ? 'Land them while you clear 40 lines' : TESTS[run.test].line}</span><span class="press">Press any key</span>`;
   if (beat === 'wait') return `<strong>${screen === 'practice' && session ? PHASES[session.phase].name : 'Ready'}</strong>`;
   if (beat === 'result' && screen === 'practice' && result) { const up = sinceRun >= SETS_PER_RUN ? '40 lines' : SKILLS[queue[turn % queue.length] ?? result.id].name; return `<strong class="grade g${result.grade}">${result.grade}</strong><span>Next: ${up}</span>`; }
@@ -155,9 +156,11 @@ function showVeil(): void { const h = veilHtml(); veil.hidden = h === ''; veil.i
 let cell = 24, small = 16;
 function layout(): void {
   if (!inGame()) return;
-  const r = stage.getBoundingClientRect(), side = narrow.matches ? 0 : 8.6;
-  cell = Math.max(10, Math.floor(Math.min((r.height - 16) / (20 + LIP), (r.width - 32) / (10 + side))));
-  small = narrow.matches ? 9 : Math.round(cell * 0.8);
+  const r = stage.getBoundingClientRect(), tall = (r.height - 24) / (20 + LIP);
+  const wide = narrow.matches ? (r.width - 24) / 14.6 : (r.width / 2 - 280) / 8.4;
+  cell = Math.max(10, Math.floor(Math.min(tall, wide)));
+  small = narrow.matches ? Math.floor(cell * 0.5) : Math.round(cell * 0.8);
+  playArea.style.setProperty('--notes', `${String(Math.round(r.width / 2 + cell * 5 + small * 4.2 + 58))}px`);
   playArea.style.setProperty('--lip', `${String(LIP * cell)}px`);
 }
 function draw(): void {
@@ -192,11 +195,11 @@ function openSettings(): void {
   drawSettings(); dialog.showModal();
 }
 function saveMine(): void { settings.mine = setupOf(settings); apply(); drawSettings(); }
-function useMine(): void { if (settings.mine) { Object.assign(settings, setupOf(settings.mine)); apply(); drawSettings(); } }
+function useSetup(from: Setup | null): void { if (from) { Object.assign(settings, setupOf(from)); apply(); drawSettings(); } }
 function toggleFold(): void { folded = !folded; playArea.classList.toggle('folded', folded); fold.setAttribute('aria-label', folded ? 'Show notes' : 'Fold notes away'); layout(); }
 const CLICKS: Record<string, () => void> = {
-  back: () => { if (!onboarding && screen !== 'tree') home(); }, run40: () => { startRun('forty'); }, practise, changeGoal: () => { go('goals'); }, onwards, skipTests: () => { go('goals'); },
-  fold: toggleFold, settingsBtn: openSettings, closeSettings: () => { dialog.close(); }, saveMine, useMine,
+  back: () => { if (!onboarding && screen !== 'tree') home(); }, run40: () => { startRun('forty'); }, practise, changeGoal: () => { go('goals'); }, onwards, skipTests: () => { intro.close(); go('goals'); }, startTests: () => { intro.close(); onwards(); }, introSettings: openSettings,
+  fold: toggleFold, settingsBtn: openSettings, closeSettings: () => { dialog.close(); }, saveMine, useMine: () => { useSetup(settings.mine); }, useZyros: () => { useSetup(ZYROS); },
   themeBtn: () => { settings.theme = isDark() ? 'light' : 'dark'; apply(); },
 };
 document.addEventListener('click', e => {
@@ -206,7 +209,7 @@ document.addEventListener('click', e => {
   if (isGoal(goal)) chooseGoal(goal);
   else if (isId(tick)) { profile.ticked = profile.ticked.includes(tick) ? profile.ticked.filter(t => t !== tick) : [...profile.ticked, tick]; save(); render(); document.querySelector<HTMLElement>(`.${b.className.split(' ')[0] ?? ''}[data-tick="${tick}"]`)?.focus(); }
   else if (doubles !== undefined) startRun('forty', Number(doubles));
-  else if (isAction(key)) { rebinding = key; drawSettings(); }
+  else if (isBind(key)) { rebinding = key; drawSettings(); }
   else CLICKS[b.id]?.();
   if (inGame()) b.blur();
 });
@@ -217,34 +220,43 @@ function wake(): boolean {
 }
 dialog.addEventListener('close', () => { rebinding = null; });
 dialog.addEventListener('click', e => { if (e.target === dialog && e.clientX > dialog.getBoundingClientRect().right) dialog.close(); });
-dialog.addEventListener('input', e => {
-  if (!(e.target instanceof HTMLInputElement) || !isSlider(e.target.id)) return;
-  settings[e.target.id] = e.target.valueAsNumber;
-  byId(`${e.target.id}Out`, HTMLOutputElement).textContent = sliderText(settings, e.target.id);
+function showSlider(from: HTMLInputElement, normalise: boolean): void {
+  const id = from.dataset['slider'] ?? '';
+  if (!isSlider(id) || (from.value === '' && !normalise)) return;
+  if (from.value !== '') setShown(settings, id, from.valueAsNumber);
+  const value = String(shownValue(settings, id));
+  for (const el of [byId(id, HTMLInputElement), byId(`${id}Box`, HTMLInputElement)]) if (el !== from || normalise) el.value = value;
+  byId(`${id}Unit`, HTMLOutputElement).textContent = unitText(settings, id);
   apply();
   byId('mine', HTMLElement).innerHTML = profileButtons(settings);
-  if (e.target.id === 'volume') sounds.hit(3);
-});
+}
+dialog.addEventListener('input', e => { if (e.target instanceof HTMLInputElement) showSlider(e.target, false); });
+dialog.addEventListener('change', e => { if (e.target instanceof HTMLInputElement) { showSlider(e.target, true); if (e.target.dataset['slider'] === 'volume') sounds.hit(3); } });
+dialog.addEventListener('cancel', e => { if (rebinding !== null) e.preventDefault(); });
+function restart(): void {
+  if (screen === 'practice') { session?.reset(); paused = false; showVeil(); }
+  else if (run && !run.over && beat !== 'ready') { startRun(run.test, twist); setBeat('wait', 900); showNotes(); }
+}
 addEventListener('keydown', e => {
   if (rebinding !== null) {
     e.preventDefault();
-    if (e.code !== 'Escape') {
-      const mine = rebinding, other = ACTION_LIST.find(a => settings.keys[a] === e.code);
+    if (e.code !== 'Escape' || rebinding === 'pause') {
+      const mine = rebinding, other = BIND_LIST.find(a => settings.keys[a] === e.code);
       if (other !== undefined) settings.keys[other] = settings.keys[mine];
       settings.keys[mine] = e.code; apply();
     }
     rebinding = null; drawSettings();
     return;
   }
-  if (e.metaKey || e.ctrlKey || e.altKey || dialog.open || !inGame()) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || dialog.open || intro.open || !inGame()) return;
   if (e.target instanceof Element && e.target.closest('button') && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Tab')) return;
-  if (e.code === 'Escape') { if (!e.repeat) { if (beat === 'go' && !paused) { paused = true; input.release(); showVeil(); } else if (paused) home(); } return; }
+  if (e.code === settings.keys.pause && beat === 'go') { e.preventDefault(); if (!e.repeat) { paused = !paused; input.release(); showVeil(); } return; }
   const action = ACTION_LIST.find(a => settings.keys[a] === e.code);
   if (action !== undefined && live()) { e.preventDefault(); if (!e.repeat) input.press(action); return; }
   if (e.code === 'Tab' || e.code.startsWith('Shift')) return;
   e.preventDefault();
   if (e.repeat) return;
-  if (e.code === 'KeyR' && run && !run.over && beat !== 'ready') { startRun(run.test, twist); setBeat('wait', 900); }
+  if (e.code === settings.keys.restart && beat !== 'ready' && beat !== 'result') restart();
   else if (e.code === 'KeyF') toggleFold();
   else if (!wake() && beat === 'result' && e.code === 'Enter') onwards();
 });
@@ -285,7 +297,7 @@ new MutationObserver(recolour).observe(root, { attributes: true, attributeFilter
 new ResizeObserver(layout).observe(stage);
 
 apply();
-if (profile.runs.length === 0 && profile.goal === null) { onboarding = true; startRun('forty'); } else home();
+if (profile.runs.length === 0 && profile.goal === null) { onboarding = true; startRun('forty'); intro.showModal(); } else home();
 requestAnimationFrame(frame);
 if (import.meta.env['VITE_ACCOUNTS'] === '1') void sync.connect();
 

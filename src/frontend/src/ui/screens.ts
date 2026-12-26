@@ -3,9 +3,9 @@ import { BRANCHES, GOALS, GOAL_LIST, SKILLS, TWISTS } from '../train/tree';
 import type { Id } from '../train/tree';
 import type { Account } from '../sync/sync';
 import { esc } from './dom';
-import { ACTIONS, ACTION_LIST, keyName } from './input';
-import type { Action } from './input';
-import { isMine, sliderText } from './settings';
+import { ACTIONS, BIND_LIST, keyName } from './input';
+import type { Bind } from './input';
+import { SLIDERS, ZYROS, isMine, sameSetup, shownValue, unitText } from './settings';
 import type { Settings, Slider } from './settings';
 
 export const seconds = (ms: number): string => { const s = Math.round(ms / 100) / 10; return s >= 60 ? `${String(Math.floor(s / 60))}:${(s % 60).toFixed(1).padStart(4, '0')}` : s.toFixed(1); };
@@ -65,12 +65,16 @@ function accountLine(a: Account): string {
   }
 }
 export function profileButtons(s: Settings): string {
-  if (isMine(s)) return '<p>This is your saved profile.</p>';
-  return `${s.mine === null ? '' : '<button class="go" id="useMine">Use my profile</button>'}<button class="${s.mine === null ? 'go' : 'link'}" id="saveMine">${s.mine === null ? 'Save as my profile' : 'Replace my profile with this'}</button>`;
+  const zyros = sameSetup(s, ZYROS) ? '' : '<button class="link" id="useZyros">Use the Zyros setup</button>';
+  if (isMine(s)) return `<p>This is your saved profile.</p>${zyros}`;
+  return `${s.mine === null ? '' : '<button class="go" id="useMine">Use my profile</button>'}<button class="${s.mine === null ? 'go' : 'link'}" id="saveMine">${s.mine === null ? 'Save as my profile' : 'Replace my profile with this'}</button>${zyros}`;
 }
-export function settings(s: Settings, rebinding: Action | null, account: Account): string {
-  const range = (id: Slider, name: string, min: number, max: number, step: number): string => `<label for="${id}"><span>${name}</span><output id="${id}Out">${sliderText(s, id)}</output><input type="range" id="${id}" min="${String(min)}" max="${String(max)}" step="${String(step)}" value="${String(s[id])}"></label>`;
-  const keys = ACTION_LIST.map(a => `<button data-key="${a}"><span>${ACTIONS[a]}</span><b>${rebinding === a ? 'Press a key' : esc(keyName(s.keys[a]))}</b></button>`).join('');
-  return `<div class="top"><h2>Settings</h2><button class="link" id="closeSettings">Done</button></div><div id="mine">${profileButtons(s)}</div><p>Copy your handling numbers from TETR.IO.</p>${range('das', 'DAS, wait before sliding', 17, 333, 1)}${range('arr', 'ARR, time per step', 0, 83, 1)}${range('sdf', 'SDF, soft drop speed', 5, 41, 1)}${range('volume', 'Sound', 0, 1, 0.05)}
+export function settings(s: Settings, rebinding: Bind | null, account: Account): string {
+  const range = (id: Slider): string => {
+    const { name, min, max } = SLIDERS[id], value = String(shownValue(s, id)), limits = `min="${String(min)}" max="${String(max)}"`;
+    return `<div class="range"><label for="${id}Box">${name}</label><span><input type="number" id="${id}Box" data-slider="${id}" ${limits} step="any" value="${value}"><output id="${id}Unit">${unitText(s, id)}</output></span><input type="range" id="${id}" data-slider="${id}" ${limits} step="1" value="${value}" aria-label="${name}"></div>`;
+  };
+  const keys = BIND_LIST.map(a => `<button data-key="${a}"><span>${ACTIONS[a]}</span><b>${rebinding === a ? 'Press a key' : esc(keyName(s.keys[a]))}</b></button>`).join('');
+  return `<div class="top"><h2 tabindex="-1" autofocus>Settings</h2><button class="link" id="closeSettings">Done</button></div><div id="mine">${profileButtons(s)}</div><p>Copy your handling numbers from TETR.IO.</p>${range('das')}${range('arr')}${range('sdf')}${range('volume')}
     <h3>Keys</h3><div class="keys">${keys}</div>${accountLine(account)}`;
 }
