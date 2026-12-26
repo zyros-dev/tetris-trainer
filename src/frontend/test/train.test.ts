@@ -5,6 +5,7 @@ import { newProfile, parseProfile } from '../src/train/profile';
 import { Run } from '../src/train/run';
 import { Session } from '../src/train/session';
 import { suggest } from '../src/train/tree';
+import { isMine, loadSettings, setupOf } from '../src/ui/settings';
 import { must, play } from './keys';
 
 const nothing = (): void => undefined;
@@ -38,4 +39,14 @@ test('saved progress survives a round trip and junk', () => {
   assert.deepEqual(parseProfile({ v: 2, grades: { nope: 'A', slot: 'Z' }, runs: 'x', ticked: [3] }), newProfile());
   assert.deepEqual(reconcile(p, p), p);
   assert.strictEqual(reconcile(p, { ...newProfile(), best: { slot: 2 }, at: 9 }).best.slot, 2);
+});
+test('a saved profile keeps its own copy of the setup', () => {
+  const s = loadSettings();
+  assert.ok(!isMine(s));
+  s.das = 90; s.mine = setupOf(s);
+  assert.ok(isMine(s));
+  s.keys.hold = 'KeyQ';
+  assert.ok(!isMine(s)); assert.strictEqual(s.mine.keys.hold, 'KeyC');
+  Object.assign(s, setupOf(s.mine));
+  assert.ok(isMine(s)); assert.strictEqual(s.das, 90);
 });

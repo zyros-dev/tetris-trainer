@@ -14,8 +14,8 @@ import type { Goal, Id } from '../train/tree';
 import { byId, esc } from './dom';
 import { ACTIONS, ACTION_LIST, Input, isAction } from './input';
 import type { Action } from './input';
-import { goals, seconds, settings as settingsPage, tree } from './screens';
-import { isSlider, loadSettings, saveSettings, sliderText } from './settings';
+import { goals, profileButtons, seconds, settings as settingsPage, tree } from './screens';
+import { isSlider, loadSettings, saveSettings, setupOf, sliderText } from './settings';
 import { play as sounds, sound } from './sound';
 import { LIP, drawBoard, drawPieces, readColours } from './view';
 import type { Flash } from './view';
@@ -185,11 +185,18 @@ function frame(now: number): void {
 }
 
 function chooseGoal(g: Goal): void { profile.goal = g; profile.ticked = GOALS[g].first.filter(id => profile.grades[id] !== 'A').slice(0, 2); home(); }
-function openSettings(): void { input.release(); rebinding = null; dialog.innerHTML = settingsPage(settings, rebinding, sync.account); dialog.showModal(); }
+function drawSettings(): void { dialog.innerHTML = settingsPage(settings, rebinding, sync.account); }
+function openSettings(): void {
+  input.release(); rebinding = null;
+  if (inGame() && beat === 'go') { paused = true; showVeil(); }
+  drawSettings(); dialog.showModal();
+}
+function saveMine(): void { settings.mine = setupOf(settings); apply(); drawSettings(); }
+function useMine(): void { if (settings.mine) { Object.assign(settings, setupOf(settings.mine)); apply(); drawSettings(); } }
 function toggleFold(): void { folded = !folded; playArea.classList.toggle('folded', folded); fold.setAttribute('aria-label', folded ? 'Show notes' : 'Fold notes away'); layout(); }
 const CLICKS: Record<string, () => void> = {
   back: () => { if (!onboarding && screen !== 'tree') home(); }, run40: () => { startRun('forty'); }, practise, changeGoal: () => { go('goals'); }, onwards, skipTests: () => { go('goals'); },
-  fold: toggleFold, settingsBtn: openSettings, closeSettings: () => { dialog.close(); },
+  fold: toggleFold, settingsBtn: openSettings, closeSettings: () => { dialog.close(); }, saveMine, useMine,
   themeBtn: () => { settings.theme = isDark() ? 'light' : 'dark'; apply(); },
 };
 document.addEventListener('click', e => {
@@ -199,7 +206,7 @@ document.addEventListener('click', e => {
   if (isGoal(goal)) chooseGoal(goal);
   else if (isId(tick)) { profile.ticked = profile.ticked.includes(tick) ? profile.ticked.filter(t => t !== tick) : [...profile.ticked, tick]; save(); render(); document.querySelector<HTMLElement>(`.${b.className.split(' ')[0] ?? ''}[data-tick="${tick}"]`)?.focus(); }
   else if (doubles !== undefined) startRun('forty', Number(doubles));
-  else if (isAction(key)) { rebinding = key; dialog.innerHTML = settingsPage(settings, rebinding, sync.account); }
+  else if (isAction(key)) { rebinding = key; drawSettings(); }
   else CLICKS[b.id]?.();
   if (inGame()) b.blur();
 });
@@ -208,11 +215,14 @@ function wake(): boolean {
   if (beat === 'ready' || (beat === 'result' && screen === 'practice')) { onwards(); return true; }
   return false;
 }
+dialog.addEventListener('close', () => { rebinding = null; });
+dialog.addEventListener('click', e => { if (e.target === dialog && e.clientX > dialog.getBoundingClientRect().right) dialog.close(); });
 dialog.addEventListener('input', e => {
   if (!(e.target instanceof HTMLInputElement) || !isSlider(e.target.id)) return;
   settings[e.target.id] = e.target.valueAsNumber;
   byId(`${e.target.id}Out`, HTMLOutputElement).textContent = sliderText(settings, e.target.id);
   apply();
+  byId('mine', HTMLElement).innerHTML = profileButtons(settings);
   if (e.target.id === 'volume') sounds.hit(3);
 });
 addEventListener('keydown', e => {
@@ -223,7 +233,7 @@ addEventListener('keydown', e => {
       if (other !== undefined) settings.keys[other] = settings.keys[mine];
       settings.keys[mine] = e.code; apply();
     }
-    rebinding = null; dialog.innerHTML = settingsPage(settings, null, sync.account);
+    rebinding = null; drawSettings();
     return;
   }
   if (e.metaKey || e.ctrlKey || e.altKey || dialog.open || !inGame()) return;

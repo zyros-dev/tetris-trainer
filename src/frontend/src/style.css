@@ -21,6 +21,7 @@ h3 { font-size: 17px; font-weight: 700 }
 canvas { display: block }
 
 header { display: flex; justify-content: space-between; padding: 8px clamp(16px, 2.8vw, 40px) }
+.brand { display: flex; align-items: center; gap: 10px }
 nav { display: flex; gap: 24px }
 .quiet { color: var(--soft); font-weight: 700 } .quiet:hover { color: var(--ink) }
 #themeBtn { display: flex; align-items: center; gap: 7px }
@@ -79,7 +80,10 @@ aside { display: flex; flex-direction: column; gap: 14px }
 #fold { position: absolute; right: 12px; top: 50%; width: 36px; height: 60px; display: grid; place-items: center; color: var(--soft); z-index: 1 } #fold svg { width: 12px; fill: none; stroke: currentColor; stroke-width: 2.5 } .folded #fold svg { rotate: 180deg }
 #pad { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 12px 12px } #pad button { height: 52px; display: grid; place-items: center; text-align: center; background: var(--board); font-weight: 700; touch-action: none; border-radius: 4px } #pad svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.5 }
 
-dialog { width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border: 0; padding: 28px; background: var(--board); color: var(--ink) } dialog[open] { display: grid; gap: 14px } dialog::backdrop { background: rgb(10 20 30 / .45) } dialog p { color: var(--soft) }
+dialog { position: fixed; inset: 0 auto 0 0; margin: 0; width: min(400px, 100vw); height: 100dvh; max-height: none; border: 0; padding: 20px clamp(16px, 2.8vw, 40px); overflow-y: auto; background: var(--board); color: var(--ink) }
+dialog[open] { display: flex; flex-direction: column; gap: 14px; animation: from-left .22s cubic-bezier(.2, .8, .3, 1) }
+@keyframes from-left { from { translate: -100% 0 } }
+dialog::backdrop { background: transparent } dialog p { color: var(--soft) } #mine { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; min-height: 52px } #mine .go { padding: 12px 20px }
 label { display: grid; grid-template-columns: 1fr auto } output { color: var(--soft); font-variant-numeric: tabular-nums } input[type=range] { grid-column: 1 / -1; width: 100%; height: 28px; margin: 0; accent-color: var(--accent) }
 .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px } .keys button { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 0 12px; background: var(--bg); font-size: 15px }
 
@@ -92,4 +96,4 @@ label { display: grid; grid-template-columns: 1fr auto } output { color: var(--s
   #stage { gap: 6px } #holdBox, #nextBox { font-size: 13px }
   .goal { grid-template-columns: 90px 1fr; gap: 16px } .goal .pic { width: 90px }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
