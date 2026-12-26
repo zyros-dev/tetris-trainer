@@ -21,9 +21,9 @@ export const SKILLS: Record<Id, Skill> = {
   ahead: { name: 'Two pieces ahead', tip: 'The first two pieces make the hole. Work out both before you place one.', why: 'Set up a T-spin with two pieces', make: doubles(2), par: [4.5, 7.5, 12] },
   tst: { name: 'Finish a triple', tip: 'Rest the T beside the top of the shaft and turn it. It drops three rows.', why: 'Clear three lines and send six', make: triples(0), par: [1.6, 2.8, 5] },
   tstRoof: { name: 'Build a triple', tip: 'Use the first piece to finish the shaft, then turn the T into it.', why: 'Set up a triple with one piece', make: triples(1), par: [3, 5.5, 9] },
-  clean: { name: 'One clean hole', tip: 'Clear whatever covers the hole, then fill it from above.', why: 'Dig three rows that share one hole', make: digging(3, false, 6), par: [5, 8, 13] },
-  moving: { name: 'Holes that move', tip: 'Look for the next hole down and place pieces so it stays reachable.', why: 'Dig three rows with different holes', make: digging(3, true, 7), par: [6, 10, 16] },
-  deep: { name: 'Four rows deep', tip: 'Keep the top flat while you dig so the next piece always fits.', why: 'Dig four rows with different holes', make: digging(4, true, 9), par: [8, 13, 20] },
+  clean: { name: 'One clean hole', tip: 'Clear whatever covers the hole, then fill it from above. Leave a clean stack behind.', why: 'Dig three rows that share one hole', make: digging(3, false, 7), par: [5, 8, 13] },
+  moving: { name: 'Holes that move', tip: 'Look for the next hole down and keep it reachable. Leave a clean stack behind.', why: 'Dig three rows with different holes', make: digging(3, true, 8), par: [6, 10, 16] },
+  deep: { name: 'Four rows deep', tip: 'Keep the top flat while you dig so the next piece always fits.', why: 'Dig four rows with different holes', make: digging(4, true, 10), par: [8, 13, 20] },
   clear3: { name: 'Last three pieces', tip: 'Use all three pieces to empty the board.', why: 'Learn how the last three pieces fit together', make: allClears(3), par: [3, 6, 11] },
   clear4: { name: 'Last four pieces', tip: 'Use all four pieces to empty the board. Find a spot for the hardest one first.', why: 'Learn how the last four pieces fit together', make: allClears(4), par: [6, 11, 18] },
 };

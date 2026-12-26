@@ -6,6 +6,7 @@ import { reconcile } from '../src/sync/merge';
 import { newProfile, parseProfile } from '../src/train/profile';
 import { Run } from '../src/train/run';
 import { Session } from '../src/train/session';
+import type { Result } from '../src/train/session';
 import { suggest } from '../src/train/tree';
 import { ZYROS, isMine, loadSettings, sameSetup, setShown, setupOf } from '../src/ui/settings';
 import { must, play } from './keys';
@@ -15,10 +16,31 @@ test('a miss gives the same board back, then shows the answer', () => {
   const why: string[] = [], s = new Session('slot', true, { placed: nothing, solved: nothing, phase: nothing, finished: nothing, missed: w => { why.push(w); } }, mulberry(2));
   s.game.move(-1); s.game.hardDrop();
   assert.deepEqual(why, ['Follow the outline']);
-  s.step = 1; s.showing = false;
+  s.phase = 'alone'; s.showing = false; s.done = 3;
   const { puzzle } = s;
   play(s.game, ['holdLeft']); play(s.game, ['holdLeft']);
-  assert.strictEqual(s.puzzle, puzzle); assert.ok(s.showing); assert.strictEqual(why.length, 3);
+  assert.strictEqual(s.puzzle, puzzle); assert.ok(s.showing); assert.strictEqual(why.length, 3); assert.strictEqual(s.done, 0);
+});
+function clock(times: (number | null)[], grade: 'C' | 'D' = 'D'): { s: Session; got: Result[] } {
+  const got: Result[] = [], s = new Session('slot', true, { placed: nothing, solved: nothing, phase: nothing, missed: nothing, finished: r => { got.push(r); } }, mulberry(4), grade);
+  s.phase = 'timed'; s.showing = false;
+  for (const t of times) {
+    if (s.over || s.marks.filter(m => m === 'miss').length >= 3) break;
+    s.tick((t ?? 1) * 1000);
+    if (t === null) { s.game.hardDrop(); continue; }
+    s.game.cur = { ...must(s.puzzle.answer[0]) };
+    s.game.onLock({ type: 'T', piece: must(s.puzzle.answer[0]), cells: [], before: s.game.board, cleared: [], lines: 2, spin: 'full', straight: false, stuck: true, presses: 1, ms: 1, newHoles: 0, allClear: false });
+  }
+  return { s, got };
+}
+test('a grade needs four of the last five in time and first try', () => {
+  assert.strictEqual(must(clock([3, 3, 3, 3]).got[0]).grade, 'C');
+  assert.strictEqual(must(clock([1, 1, 1, 1]).got[0]).grade, 'A');
+  assert.strictEqual(must(clock([1, 9, 1, 1, 3]).got[0]).grade, 'C');
+  assert.strictEqual(clock([1, null, 1, null, 1, 1]).got.length, 0);
+  assert.strictEqual(clock([3, 3, 3, 3, 3, 3], 'C').got.length, 0);
+  assert.strictEqual(must(clock(Array<number>(14).fill(9)).got[0]).grade, null);
+  assert.strictEqual(clock([null, null, null]).s.phase, 'alone');
 });
 test('a run finds the pauses', () => {
   const r = new Run('forty', nothing, nothing, mulberry(1));

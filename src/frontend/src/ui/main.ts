@@ -1,5 +1,5 @@
 import '../style.css';
-import { drop } from '../engine/game';
+import { drop, emptyBoard } from '../engine/game';
 import type { Game, LockInfo } from '../engine/game';
 import { Sync } from '../sync/sync';
 import { readStore, writeStore } from '../sync/storage';
@@ -7,8 +7,8 @@ import { KEEP_RUNS, parseProfile } from '../train/profile';
 import type { Profile } from '../train/profile';
 import { MINUTE, OPENING, Run, TESTS } from '../train/run';
 import type { Test } from '../train/run';
-import { PHASES, Session } from '../train/session';
-import type { Result } from '../train/session';
+import { NEED, STREAK, Session, WINDOW } from '../train/session';
+import type { Mark, Result } from '../train/session';
 import { GOALS, SKILLS, TWISTS, isGoal, isId, rank, suggest } from '../train/tree';
 import type { Goal, Id } from '../train/tree';
 import { byId, esc } from './dom';
@@ -73,19 +73,20 @@ function nextSet(): void {
   before = profile.best[id];
   session = new Session(id, before !== undefined, {
     placed: effects,
-    solved: info => { effects(info); sounds.hit(session?.done ?? 0); note = null; showNotes(); },
-    missed: why => { sounds.miss(); note = why; input.release(); showNotes(); },
-    phase: () => { note = null; sounds.pause(); showNotes(); setBeat('wait', 1100); },
+    solved: info => { effects(info); flash = []; sounds.hit(session?.done ?? 0); note = null; showNotes(); },
+    missed: why => { sounds.miss(); note = why; input.release(); showNotes(); if (session?.phase === 'timed') setBeat('wait', 900); },
+    phase: () => { sounds.pause(); showNotes(); note = null; setBeat('wait', 1300); },
     finished: r => { finishSet(r); },
-  });
+  }, Math.random, profile.grades[id]);
   run = null; go('practice'); setBeat('wait', 1200);
 }
 function finishSet(r: Result): void {
   result = r; sinceRun++; profile.sets++;
-  profile.best[r.id] = Math.min(r.seconds, before ?? Infinity);
-  if (profile.grades[r.id] === undefined || rank(r.grade) >= rank(profile.grades[r.id])) profile.grades[r.id] = r.grade;
+  if (r.seconds !== null) profile.best[r.id] = Math.min(r.seconds, before ?? Infinity);
+  if (r.grade !== null && (profile.grades[r.id] === undefined || rank(r.grade) >= rank(profile.grades[r.id]))) profile.grades[r.id] = r.grade;
   save(); sync.note('set', { ...r }); void sync.push();
-  sounds.pass(); showNotes(); setBeat('result', 3200);
+  if (r.grade === null) sounds.pause(); else sounds.pass();
+  showNotes(); setBeat('result', 3200);
 }
 
 function startRun(test: Test, target = 0): void {
@@ -140,19 +141,27 @@ function showNotes(): void {
   if (screen === 'run' && run && beat === 'ready') { notes.innerHTML = ''; return; }
   if (screen === 'run' && run) { notes.innerHTML = runNotes(run); return; }
   if (screen !== 'practice' || !session) return;
-  const s = SKILLS[session.id], ph = PHASES[session.phase];
+  const s = SKILLS[session.id], { phase, limit } = session;
   if (result) {
-    const change = before === undefined ? '' : `<p>${result.seconds < before ? `${(before - result.seconds).toFixed(1)} s faster than your best` : `Your best is ${before.toFixed(1)} s`}</p>`;
-    notes.innerHTML = `<h1>${s.name}</h1><p>${result.seconds.toFixed(1)} seconds a puzzle</p>${change}`;
+    const change = before === undefined || result.seconds === null ? '' : `<p>${result.seconds < before ? `${(before - result.seconds).toFixed(1)} s faster than your best` : `Your best is ${before.toFixed(1)} s`}</p>`;
+    notes.innerHTML = `<h1>${s.name}</h1><p>${result.seconds === null ? `A ${result.target} needs ${String(NEED)} of your last ${String(WINDOW)} under ${String(limit)} s. It comes round again later.` : `${result.seconds.toFixed(1)} seconds a puzzle`}</p>${change}`;
     return;
   }
-  notes.innerHTML = `<h1>${s.name}</h1><p>${s.tip}</p><div class="phase"><h2>${ph.name}</h2><p class="${note === null ? '' : 'bad'}">${note === null ? ph.line : esc(note)}</p>${dots(session.done, session.count)}</div>`;
+  const line = phase === 'timed' ? `Solve ${String(NEED)} of your last ${String(WINDOW)} first try, each under ${String(limit)} s`
+    : session.showing ? (phase === 'coached' ? 'Follow the outline and take your time' : 'Follow the outline, then try the next one yourself') : `Solve ${String(STREAK)} in a row without the coach`;
+  const squares = phase === 'timed' ? markSquares(session.marks) : dots(session.done, session.count);
+  const time = phase === 'timed' && session.lastTime !== null ? `<p class="last">Last one: <b>${session.lastTime.toFixed(1)} s</b></p>` : '';
+  const ask = phase === 'alone' && !session.showing ? '<button class="link" id="coachMe">Show me this one</button>' : '';
+  notes.innerHTML = `<h1>${s.name}</h1><p>${s.tip}</p><div class="phase"><h2>${phaseName(session)}</h2><p>${line}</p>${squares}${time}<p class="bad">${note === null ? '' : esc(note)}</p>${ask}</div>`;
 }
+const phaseName = (s: Session): string => (s.phase === 'timed' ? 'Against the clock' : s.showing ? 'Coached' : 'On your own');
+const MARKS: Record<Mark, string> = { good: 'in time', slow: 'too slow', miss: 'missed' };
+const markSquares = (marks: Mark[]): string => `<div class="dots marks" role="img" aria-label="${marks.map(m => MARKS[m]).join(', ')}">${Array.from({ length: WINDOW }, (_, i) => `<i class="${marks[i] ?? (i === marks.length ? 'now' : '')}"></i>`).join('')}</div>`;
 function veilHtml(): string {
   if (paused) return '<strong>Paused</strong><span>Press any key to go on</span>';
   if (beat === 'ready' && run) return `<strong>${twist > 0 ? `${String(twist)} T-spin double${twist > 1 ? 's' : ''}` : TESTS[run.test].name}</strong><span>${twist > 0 ? 'Land them while you clear 40 lines' : TESTS[run.test].line}</span><span class="press">Press any key</span>`;
-  if (beat === 'wait') return `<strong>${screen === 'practice' && session ? PHASES[session.phase].name : 'Ready'}</strong>`;
-  if (beat === 'result' && screen === 'practice' && result) { const up = sinceRun >= SETS_PER_RUN ? '40 lines' : SKILLS[queue[turn % queue.length] ?? result.id].name; return `<strong class="grade g${result.grade}">${result.grade}</strong><span>Next: ${up}</span>`; }
+  if (beat === 'wait') return note !== null && session?.phase === 'timed' ? `<strong>Missed</strong><span>${esc(note)}</span>` : `<strong>${screen === 'practice' && session ? phaseName(session) : 'Ready'}</strong>`;
+  if (beat === 'result' && screen === 'practice' && result) { const up = sinceRun >= SETS_PER_RUN ? '40 lines' : SKILLS[queue[turn % queue.length] ?? result.id].name; return `${result.grade === null ? '<strong>Not yet</strong>' : `<strong class="grade g${result.grade}">${result.grade}</strong>`}<span>Next: ${up}</span>`; }
   return '';
 }
 function showVeil(): void { const h = veilHtml(); veil.hidden = h === ''; veil.innerHTML = h; }
@@ -170,9 +179,9 @@ function layout(): void {
 function draw(): void {
   const g = shown();
   if (!inGame() || !g) return;
-  const hidden = beat === 'ready';
-  drawBoard(board, cell, { board: g.board, cur: hidden ? null : g.cur, ghost: hidden || !g.cur ? null : drop(g.board, g.cur), guide: hidden ? null : session?.guide ?? null, flash, nudge });
-  drawPieces(hold, [g.hold], small, false, 1, g.held);
+  const secret = screen === 'practice' && session?.phase === 'timed' && (paused || beat === 'wait'), hidden = beat === 'ready' || secret;
+  drawBoard(board, cell, { board: secret ? emptyBoard() : g.board, cur: hidden ? null : g.cur, ghost: hidden || !g.cur ? null : drop(g.board, g.cur), guide: hidden ? null : session?.guide ?? null, flash, nudge });
+  drawPieces(hold, [secret ? null : g.hold], small, false, 1, g.held);
   drawPieces(next, hidden ? [] : g.queue, small, false, 5);
   holdBox.style.visibility = g.canHold ? '' : 'hidden';
 }
@@ -203,7 +212,7 @@ function useSetup(from: Setup | null): void { if (from) { Object.assign(settings
 function toggleFold(): void { folded = !folded; playArea.classList.toggle('folded', folded); fold.setAttribute('aria-label', folded ? 'Show notes' : 'Fold notes away'); layout(); }
 const CLICKS: Record<string, () => void> = {
   back: () => { if (!onboarding && screen !== 'tree') home(); }, run40: () => { startRun('forty'); }, practise, changeGoal: () => { go('goals'); }, onwards, skipTests: () => { intro.close(); go('goals'); }, startTests: () => { intro.close(); onwards(); }, introSettings: openSettings,
-  fold: toggleFold, settingsBtn: openSettings, closeSettings: () => { dialog.close(); }, saveMine, useMine: () => { useSetup(settings.mine); }, useZyros: () => { useSetup(ZYROS); },
+  fold: toggleFold, settingsBtn: openSettings, closeSettings: () => { dialog.close(); }, saveMine, coachMe: () => { session?.help(); note = null; input.release(); showNotes(); }, useMine: () => { useSetup(settings.mine); }, useZyros: () => { useSetup(ZYROS); },
   themeBtn: () => { settings.theme = isDark() ? 'light' : 'dark'; apply(); },
 };
 document.addEventListener('click', e => {

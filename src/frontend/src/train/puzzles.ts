@@ -1,6 +1,6 @@
 import { ROWS, TYPES, W, at, cellsOf, drop, emptyBoard, fits, holes, place, put, shuffle } from '../engine/game';
 import type { Board, Cell, Game, LockInfo, Piece, Spin, Type } from '../engine/game';
-import { cleanSpots, digOut, finesse, footprint, noGaps, reachable, solveAllClear, wedged } from '../engine/solver';
+import { cleanSpots, digOut, finesse, footprint, noGaps, reachable, solveAllClear, tidy, wedged } from '../engine/solver';
 import type { Key, Spot } from '../engine/solver';
 
 export type Rnd = () => number;
@@ -61,6 +61,12 @@ function double(rnd: Rnd): Finish | null {
   const c = int(rnd, 1, W - 2), side = pick([-1, 1], rnd);
   const roof: Cell[] = [[c + side, -1]]; if (rnd() < 0.5) roof.push([c + side, -2]);
   const f = around({ t: 'T', x: c - 1, y: -1, r: 2 }, roof, [c - 1, c, c + 1], 3, rnd);
+  const far = Array.from({ length: W }, (_, x) => x).filter(x => Math.abs(x - c) > 3);
+  if (far.length > 0 && rnd() < 0.7) {
+    const x = pick(far, rnd), wall = x + (x > c ? 1 : -1), base = f.top - 1;
+    if (wall >= 0 && wall < W) for (let y = base - 1; y <= base; y++) put(f.board, wall, y, 'x');
+    for (let y = base - 4; y <= base; y++) put(f.board, x, y, y === base - 1 ? 'x' : 0);
+  }
   return solves(f.board, f.last, 'full') ? f : null;
 }
 function triple(rnd: Rnd): Finish | null {
@@ -178,7 +184,12 @@ export const digging = (rows: number, moves: boolean, most: number) => (rnd: Rnd
   const allowed = answer.length + 1;
   return {
     board: b, queue: queue.slice(0, allowed), answer,
-    judge: (_, g, turn) => (!g.board.some(r => r.includes('x')) ? 'done' : turn === allowed - 1 ? miss('Out of pieces') : 'more'),
+    judge: (_, g, turn) => {
+      const dug = !g.board.some(r => r.includes('x')), left = holes(g.board);
+      if (dug && tidy(g.board)) return 'done';
+      if (turn < allowed - 1) return 'more';
+      return miss(!dug ? 'Out of pieces' : left > 0 ? `You left ${String(left)} covered ${left === 1 ? 'gap' : 'gaps'} behind` : 'You left more than one deep well');
+    },
   };
 };
 export const allClears = (count: number) => (rnd: Rnd): Puzzle | null => {
