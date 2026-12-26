@@ -47,7 +47,7 @@ function go(to: Screen): void {
   screen = to; paused = false; note = null; result = null; input.release();
   const playing = to === 'practice' || to === 'run';
   page.hidden = playing; playArea.hidden = !playing;
-  back.textContent = to === 'tree' || onboarding ? 'Tetris trainer' : 'Back to the tree';
+  back.textContent = to === 'tree' || onboarding ? 'Zyros Tetris Trainer' : 'Back to the tree';
   render(); layout();
 }
 function render(): void {
