@@ -18,6 +18,7 @@ import type { Action, Bind } from './input';
 import { branchOf, goals, keySteps, setBar, profileButtons, seconds, settings as settingsPage, tree } from './screens';
 import { ZYROS, isSlider, loadSettings, saveSettings, setShown, setupOf, shownValue, unitText } from './settings';
 import { badge, defineRanks } from './ranks';
+import { isBlockLook } from './blocks';
 import { paintBackdrop } from './backdrop';
 import { CONFETTI, Fx } from './fx';
 import { play as sounds, sound } from './sound';
@@ -239,7 +240,11 @@ function frame(now: number): void {
 }
 
 function chooseGoal(g: Goal): void { profile.goal = g; save(); home(); }
-function drawSettings(): void { dialog.innerHTML = settingsPage(settings, rebinding, sync.account); }
+function drawSettings(): void {
+  dialog.innerHTML = settingsPage(settings, rebinding, sync.account);
+  for (const b of dialog.querySelectorAll<HTMLButtonElement>('[data-blocks]')) { const cv = b.querySelector('canvas'), k = b.dataset['blocks']; if (cv && isBlockLook(k)) { look.blocks = k; drawPieces(cv, ['T'], 24, true, 1); } }
+  look.blocks = settings.blocks;
+}
 function openSettings(): void {
   input.release(); rebinding = null;
   if (inGame() && beat === 'go') { paused = true; showVeil(); }
@@ -287,6 +292,7 @@ function showSlider(from: HTMLInputElement, normalise: boolean): void {
 }
 dialog.addEventListener('input', e => { if (e.target instanceof HTMLInputElement) showSlider(e.target, false); });
 dialog.addEventListener('change', e => { if (e.target instanceof HTMLInputElement) { showSlider(e.target, true); if (e.target.dataset['slider'] === 'volume') sounds.hit(3); } });
+dialog.addEventListener('click', e => { const k = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-blocks]')?.dataset['blocks'] : undefined; if (isBlockLook(k)) { settings.blocks = k; apply(); drawSettings(); dialog.querySelector<HTMLElement>(`[data-blocks=${k}]`)?.focus(); } });
 dialog.addEventListener('cancel', e => { if (rebinding !== null) e.preventDefault(); });
 function restart(): void {
   if (screen === 'practice') { session?.reset(); fx.newBoard(); paused = false; showVeil(); }
@@ -348,7 +354,7 @@ function recolour(): void {
 const hostTheme = root.dataset['theme'];
 function apply(): void {
   sound.volume = settings.volume;
-  fx.on = look.full = sound.full = settings.effects === 'full';
+  look.blocks = settings.blocks; fx.on = look.full = sound.full = settings.effects === 'full';
   root.classList.toggle('full', fx.on); if (!fx.on) fx.reset();
   const effectsLabel = byId('fxBtn', HTMLElement).querySelector('span');
   if (effectsLabel) effectsLabel.textContent = fx.on ? 'Effects: full' : 'Effects: light';

@@ -1,9 +1,11 @@
 import { W, H, ROWS, SHAPES, at, cellsOf } from '../engine/game';
+import { tile } from './blocks';
+import type { BlockLook } from './blocks';
 import type { Board, Piece, Square, Type } from '../engine/game';
 
 export interface Flash { y: number; life: number }
 export interface Pop { x: number; y: number; life: number }
-export const look = { full: true };
+export const look: { full: boolean; blocks: BlockLook } = { full: true, blocks: 'gem' };
 export interface BoardView {
   board: Board; cur?: Piece | null; ghost?: Piece | null; guide?: Piece | null;
   rows?: number; lip?: number; flash?: Flash[]; nudge?: number; pops?: Pop[]; fall?: number[]; fallLeft?: number; enter?: number;
@@ -27,13 +29,9 @@ export function size(cv: HTMLCanvasElement, w: number, h: number): CanvasRenderi
 }
 export const colourOf = (t: Square): string => (t === 0 || t === 'x' ? css.stone : css[t]);
 function cell(c: CanvasRenderingContext2D, x: number, y: number, s: number, t: Square, alpha = 1): void {
-  c.globalAlpha = alpha; c.fillStyle = colourOf(t);
-  c.fillRect(x + 0.5, y + 0.5, s - 1, s - 1);
-  if (look.full && alpha > 0.3 && s > 12) {
-    const b = Math.max(2, s * 0.13);
-    c.fillStyle = 'rgb(255 255 255 / .34)'; c.fillRect(x + 0.5, y + 0.5, s - 1, b);
-    c.fillStyle = 'rgb(0 0 0 / .2)'; c.fillRect(x + 0.5, y + s - 0.5 - b, s - 1, b);
-  }
+  c.globalAlpha = alpha;
+  if (look.full && alpha > 0.3) c.drawImage(tile(t === 0 ? 'x' : t, colourOf(t), Math.max(8, Math.round((s - 1) * c.getTransform().a)), look.blocks), x + 0.5, y + 0.5, s - 1, s - 1);
+  else { c.fillStyle = colourOf(t); c.fillRect(x + 0.5, y + 0.5, s - 1, s - 1); }
   c.globalAlpha = 1;
 }
 function drawGuide(c: CanvasRenderingContext2D, p: Piece, s: number, oy: number): void {

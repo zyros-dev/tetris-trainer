@@ -8,6 +8,7 @@ import { esc } from './dom';
 import { badge } from './ranks';
 import { ACTIONS, BIND_LIST, keyName } from './input';
 import type { Bind } from './input';
+import { BLOCKS } from './blocks';
 import { SLIDERS, ZYROS, isMine, sameSetup, shownValue, unitText } from './settings';
 import type { Settings, Slider } from './settings';
 
@@ -16,7 +17,7 @@ const plural = (n: number, one: string, many = `${one}s`): string => `${String(n
 const tick = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.5 3.5L13 4.5"/></svg>';
 
 function picture(rows: string[]): string {
-  const cells = rows.flatMap((r, y) => r.split('').map((c, x) => (c === '.' ? '' : `<rect x="${String(x * 10)}" y="${String(y * 10)}" width="9.4" height="9.4" style="fill:var(--${c === '#' ? 'stone' : c})"/>`)));
+  const cells = rows.flatMap((r, y) => r.split('').map((c, x) => (c === '.' ? '' : `<rect x="${String(x * 10)}" y="${String(y * 10)}" width="9.4" height="9.4" style="fill:var(--${c === '#' ? 'stone' : c})"/><path class="facet" fill="#fff" opacity=".34" d="M${String(x * 10)} ${String(y * 10)}h9.4l-2.4 2.4h-4.6v4.6l-2.4 2.4z"/><path class="facet" fill="#040a1e" opacity=".3" d="M${String(x * 10 + 9.4)} ${String(y * 10 + 9.4)}h-9.4l2.4-2.4h4.6v-4.6l2.4-2.4z"/>`)));
   return `<svg class="pic" viewBox="0 0 100 ${String(rows.length * 10)}" style="aspect-ratio:${String(10 / rows.length)}" aria-hidden="true">${cells.join('')}</svg>`;
 }
 const NAMES: Record<Key, [act: string, bind: Bind]> = { left: ['Tap', 'left'], right: ['Tap', 'right'], holdLeft: ['Hold', 'left'], holdRight: ['Hold', 'right'], cw: ['Tap', 'cw'], ccw: ['Tap', 'ccw'], soft: ['Hold', 'soft'], down: ['Tap', 'soft'] };
@@ -93,5 +94,5 @@ export function settings(s: Settings, rebinding: Bind | null, account: Account):
   };
   const keys = BIND_LIST.map(a => `<button data-key="${a}"><span>${ACTIONS[a]}</span><b>${rebinding === a ? 'Press a key' : esc(keyName(s.keys[a]))}</b></button>`).join('');
   return `<div class="top"><h2 tabindex="-1" autofocus>Settings</h2><button class="link" id="closeSettings">Done</button></div><div id="mine">${profileButtons(s)}</div><p>Copy your handling numbers from TETR.IO.</p>${range('das')}${range('arr')}${range('sdf')}${range('volume')}
-    <h3>Keys</h3><div class="keys">${keys}</div>${accountLine(account)}`;
+    ${s.effects === 'full' ? `<h3>Blocks</h3><div class="looks">${Object.entries(BLOCKS).map(([k, name]) => `<button data-blocks="${k}" aria-pressed="${String(s.blocks === k)}"><canvas></canvas>${name}</button>`).join('')}</div>` : ''}<h3>Keys</h3><div class="keys">${keys}</div>${accountLine(account)}`;
 }

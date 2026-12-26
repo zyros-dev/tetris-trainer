@@ -1,3 +1,5 @@
+import { isBlockLook } from './blocks';
+import type { BlockLook } from './blocks';
 import { isRecord, num } from '../train/profile';
 import type { Json } from '../train/profile';
 import { readStore, writeStore } from '../sync/storage';
@@ -6,7 +8,7 @@ import type { Bind, Handling } from './input';
 
 export type Theme = 'auto' | 'light' | 'dark';
 export interface Setup extends Handling { keys: Record<Bind, string> }
-export interface Settings extends Setup { volume: number; theme: Theme; effects: 'full' | 'light'; mine: Setup | null }
+export interface Settings extends Setup { volume: number; theme: Theme; effects: 'full' | 'light'; blocks: BlockLook; mine: Setup | null }
 export type Slider = 'das' | 'arr' | 'sdf' | 'volume';
 export const isSlider = (v: string): v is Slider => v === 'das' || v === 'arr' || v === 'sdf' || v === 'volume';
 export const isTheme = (v: unknown): v is Theme => v === 'auto' || v === 'light' || v === 'dark';
@@ -20,7 +22,7 @@ function parseSetup(s: Json): Setup {
 }
 export function loadSettings(): Settings {
   const raw = readStore(KEY), s = isRecord(raw) ? raw : {};
-  return { ...parseSetup(s), volume: num(s['volume'], 0.4), theme: isTheme(s['theme']) ? s['theme'] : 'auto', effects: s['effects'] === 'light' || s['effects'] === 'full' ? s['effects'] : 'matchMedia' in globalThis && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'light' : 'full', mine: isRecord(s['mine']) ? parseSetup(s['mine']) : null };
+  return { ...parseSetup(s), volume: num(s['volume'], 0.4), theme: isTheme(s['theme']) ? s['theme'] : 'auto', effects: s['effects'] === 'light' || s['effects'] === 'full' ? s['effects'] : 'matchMedia' in globalThis && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'light' : 'full', blocks: isBlockLook(s['blocks']) ? s['blocks'] : 'gem', mine: isRecord(s['mine']) ? parseSetup(s['mine']) : null };
 }
 export const setupOf = ({ das, arr, sdf, keys }: Setup): Setup => ({ das, arr, sdf, keys: { ...DEFAULT_KEYS, ...keys } });
 export const isMine = (s: Settings): boolean => s.mine !== null && sameSetup(s, s.mine);
