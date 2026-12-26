@@ -31,9 +31,10 @@ saver=$!
 trap 'kill $saver 2>/dev/null' EXIT
 trap 'exit 143' TERM INT
 
-keep -each "$each" matches
-keep -deep collect
-keep -each "$each" replays
-kill $saver; wait $saver 2>/dev/null
-save -all
-echo "$(date -u +%T) finished"
+while :; do
+	keep -deep collect
+	keep -each "$each" replays
+	keep -each "$each" matches
+	each=$((each + 200))
+	echo "$(date -u +%T) moving on to $each for each rank"
+done
