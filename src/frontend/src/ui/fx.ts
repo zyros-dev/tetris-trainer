@@ -6,7 +6,6 @@ import type { Pop } from './view';
 
 type Look = 'block' | 'spark' | 'piece';
 interface Bit { x: number; y: number; vx: number; vy: number; turn: number; spin: number; size: number; age: number; life: number; pull: number; colour: string; look: Look; shape: number }
-interface Ring { x: number; y: number; age: number; life: number; size: number; colour: string }
 interface Beam { x: number; top: number; bottom: number; wide: number; age: number; colour: string }
 interface Spring { at: number; speed: number }
 const MOST = 700;
@@ -15,15 +14,15 @@ export const CONFETTI = ['I', 'J', 'L', 'O', 'S', 'T', 'Z'] as const;
 const between = (a: number, b: number): number => a + Math.random() * (b - a);
 
 export class Fx {
-  on = true;
+  on = true; lean = 0;
   pops: Pop[] = []; fall: number[] = []; fallLeft = 0; enter = 0;
-  private bits: Bit[] = []; private rings: Ring[] = []; private beams: Beam[] = []; private drawn = false; private still = true;
+  private bits: Bit[] = []; private beams: Beam[] = []; private drawn = false; private still = true;
   private readonly x: Spring = { at: 0, speed: 0 }; private readonly y: Spring = { at: 0, speed: 0 }; private readonly tilt: Spring = { at: 0, speed: 0 }; private readonly grow: Spring = { at: 0, speed: 0 };
   private readonly sheet: HTMLCanvasElement; private readonly box: HTMLElement; private readonly board: HTMLElement; private readonly shouts: HTMLElement;
   constructor(sheet: HTMLCanvasElement, box: HTMLElement, board: HTMLElement, shouts: HTMLElement) { this.sheet = sheet; this.box = box; this.board = board; this.shouts = shouts; }
 
   clear(): void { this.pops = []; this.fall = []; this.fallLeft = 0; this.enter = 0; }
-  reset(): void { this.clear(); this.bits = []; this.rings = []; this.beams = []; this.shouts.replaceChildren(); for (const s of [this.x, this.y, this.tilt, this.grow]) s.at = s.speed = 0; this.still = false; }
+  reset(): void { this.clear(); this.bits = []; this.beams = []; this.shouts.replaceChildren(); for (const s of [this.x, this.y, this.tilt, this.grow]) s.at = s.speed = 0; this.still = false; }
   shove(x: number, y: number, tilt = 0, grow = 0): void { if (!this.on) return; this.x.speed += x; this.y.speed += y; this.tilt.speed += tilt; this.grow.speed += grow; this.still = false; }
   shake(): void { this.shove(Math.random() < 0.5 ? -420 : 420, 0, between(-14, 14)); }
   newBoard(): void { this.clear(); if (this.on) this.enter = 1; }
@@ -39,7 +38,6 @@ export class Fx {
       this.add({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, turn: a, spin: between(-9, 9), size: between(3, 7), life: between(0.35, 0.75), pull: 500, colour: colours[i % colours.length] ?? '#fff', look });
     }
   }
-  ring(x: number, y: number, size: number, colour: string): void { if (this.on) this.rings.push({ x, y, size, colour, age: 0, life: 0.42 }); }
   middle(): { x: number; y: number } { const r = this.board.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.55 }; }
 
   landed(info: LockInfo): void {
@@ -66,7 +64,7 @@ export class Fx {
     this.fallLeft = 1; this.pops = [];
     const mid = info.cells.reduce<[number, number]>((a, c) => [a[0] + c[0] / 4, a[1] + c[1] / 4], [0, 0]), at = this.point(mid[0] + 0.5, mid[1] + 0.5);
     this.shove(0, 110 * info.lines, 0, strong ? 1 : 0.25);
-    if (strong) { this.ring(at.x, at.y, at.s * 8, colourOf(info.type)); this.shove(between(-160, 160), 0, between(-12, 12)); this.burst(at.x, at.y, 26, ['#fff', colourOf(info.type)], 620); }
+    if (strong) { this.shove(between(-160, 160), 0, between(-12, 12)); this.burst(at.x, at.y, 26, ['#fff', colourOf(info.type)], 620); }
     if (info.allClear) { this.party(90, CONFETTI.map(colourOf)); this.shove(0, -500, 0, 2.4); }
   }
   party(count: number, colours: readonly string[]): void {
@@ -78,7 +76,7 @@ export class Fx {
   }
   ranked(l: Letter, colours: readonly string[]): void {
     const m = this.middle(), big = ['D', 'C', 'B', 'A', 'S', 'SS', 'U', 'X'].indexOf(l);
-    this.party(60 + big * 22, colours); this.ring(m.x, m.y, 420, colours[0] ?? '#fff'); this.ring(m.x, m.y, 260, '#fff'); this.burst(m.x, m.y, 50 + big * 8, ['#fff', ...colours], 900); this.shove(0, 420, 0, 2.6);
+    this.party(60 + big * 22, colours); this.burst(m.x, m.y, 50 + big * 8, ['#fff', ...colours], 900); this.shove(0, 420, 0, 2.6);
   }
   shout(text: string, detail = '', colour = '', big = false): void {
     if (!this.on) return;
@@ -97,14 +95,16 @@ export class Fx {
     this.move(dt); this.paint(dt);
   }
   private move(dt: number): void {
-    if (this.still) return;
-    for (const [s, stiff, drag] of [[this.x, 700, 26], [this.y, 620, 27], [this.tilt, 520, 22], [this.grow, 480, 24]] as const) { s.speed += (-stiff * s.at - drag * s.speed) * dt; s.at += s.speed * dt; }
-    const rest = [this.x, this.y, this.tilt, this.grow].every(s => Math.abs(s.at) < 0.02 && Math.abs(s.speed) < 0.6);
+    const lean = this.on ? this.lean : 0;
+    if (this.still && lean === 0) return;
+    this.still = false;
+    for (const [s, stiff, drag, to] of [[this.x, 700, 26, lean * 9], [this.y, 620, 27, 0], [this.tilt, 520, 22, lean * 0.5], [this.grow, 480, 24, 0]] as const) { s.speed += (stiff * (to - s.at) - drag * s.speed) * dt; s.at += s.speed * dt; }
+    const rest = lean === 0 && [this.x, this.y, this.tilt, this.grow].every(s => Math.abs(s.at) < 0.02 && Math.abs(s.speed) < 0.6);
     if (rest) { for (const s of [this.x, this.y, this.tilt, this.grow]) s.at = s.speed = 0; this.still = true; this.box.style.transform = ''; return; }
     this.box.style.transform = `translate(${this.x.at.toFixed(2)}px, ${this.y.at.toFixed(2)}px) rotate(${this.tilt.at.toFixed(3)}deg) scale(${(1 + this.grow.at).toFixed(4)})`;
   }
   private paint(dt: number): void {
-    const busy = this.bits.length + this.rings.length + this.beams.length > 0;
+    const busy = this.bits.length + this.beams.length > 0;
     if (!busy && !this.drawn) return;
     const d = Math.min(2, devicePixelRatio), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d), c = this.sheet.getContext('2d');
     if (!c) return;
@@ -117,8 +117,6 @@ export class Fx {
       g.addColorStop(0, 'transparent'); g.addColorStop(1, b.colour);
       c.globalAlpha = left * 0.55; c.fillStyle = g; c.fillRect(b.x + b.wide * (1 - left) / 2, b.top, b.wide * left, b.bottom - b.top);
     }
-    this.rings = this.rings.filter(r => (r.age += dt) < r.life);
-    for (const r of this.rings) { const t = r.age / r.life, out = 1 - (1 - t) ** 3; c.globalAlpha = 1 - t; c.strokeStyle = r.colour; c.lineWidth = 14 * (1 - t) + 1; c.beginPath(); c.arc(r.x, r.y, r.size * out, 0, 7); c.stroke(); }
     this.bits = this.bits.filter(b => (b.age += dt) < b.life && b.y < innerHeight + 40);
     for (const b of this.bits) {
       b.vy += b.pull * dt; if (b.look === 'piece') { b.vx *= 1 - 1.4 * dt; b.vy = Math.min(b.vy, 420); }

@@ -18,6 +18,7 @@ import type { Action, Bind } from './input';
 import { branchOf, goals, keySteps, setBar, profileButtons, seconds, settings as settingsPage, tree } from './screens';
 import { ZYROS, isSlider, loadSettings, saveSettings, setShown, setupOf, shownValue, unitText } from './settings';
 import { badge, defineRanks } from './ranks';
+import { paintBackdrop } from './backdrop';
 import { CONFETTI, Fx } from './fx';
 import { play as sounds, sound } from './sound';
 import { LIP, colourOf, drawBoard, drawPieces, look, readColours } from './view';
@@ -51,14 +52,14 @@ const fx = new Fx(byId('fx', HTMLCanvasElement), byId('boardBox', HTMLElement), 
 let streaks = new Attack(), fresh = false;
 function reacted(a: Action, ok: boolean): void {
   if (a === 'hold') { if (ok) sounds.hold(); }
-  else if (a === 'left' || a === 'right') { if (ok) sounds.move(); else { sounds.bump(); fx.shove(a === 'left' ? -70 : 70, 0); } }
+  else if (a === 'left' || a === 'right') { if (ok) sounds.move(); else { sounds.bump(); fx.shove(a === 'left' ? -150 : 150, 0); } }
   else if (ok && (a === 'cw' || a === 'ccw' || a === 'flip')) sounds.turn();
 }
 
 function go(to: Screen): void {
   screen = to; paused = false; note = null; result = null; input.release();
   const playing = to === 'practice' || to === 'run';
-  page.hidden = playing; playArea.hidden = !playing;
+  page.hidden = playing; playArea.hidden = !playing; root.classList.toggle('menu', !playing);
   back.textContent = to === 'tree' || onboarding ? 'Zyros Tetris Trainer' : 'Back to the tree';
   page.classList.add('arrive'); fx.reset();
   render(); layout();
@@ -150,7 +151,7 @@ function solvedOne(): void {
   if (!s) return;
   const run = s.phase === 'timed' ? s.marks.filter(m => m === 'good').length : s.done, m = fx.middle(), quick = s.phase === 'timed' && s.marks.at(-1) === 'good';
   sounds.hit(Math.min(8, run)); streaks = new Attack(); fx.newBoard();
-  fx.ring(m.x, m.y, 200, colourOf(quick ? 'S' : 'I')); fx.shove(0, -140, 0, 0.5);
+  fx.shove(0, -140, 0, 0.5);
   if (s.phase === 'timed' && s.lastTime !== null) { fx.shout(`${s.lastTime.toFixed(1)} s`, quick ? 'In time' : 'Too slow', quick ? colourOf('S') : '', quick); if (quick) fx.burst(m.x, m.y, 24, CONFETTI.map(colourOf), 700, 'block'); }
 }
 
@@ -233,7 +234,7 @@ function frame(now: number): void {
   if (clock && run) clock.textContent = run.test !== 'dig' ? seconds(run.ms) : `${String(Math.ceil((MINUTE - run.ms) / 1000))} s left`;
   nudge = nudge < 0.2 ? 0 : nudge * 0.8;
   flash = flash.map(f => ({ ...f, life: f.life - ms / 220 })).filter(f => f.life > 0);
-  fx.step(ms); draw();
+  fx.lean = inGame() && beat === 'go' && !paused ? input.push : 0; fx.step(ms); draw();
   requestAnimationFrame(frame);
 }
 
@@ -334,8 +335,11 @@ for (const [action, path] of PAD) {
 }
 pad.hidden = !touch.matches;
 
+const backdrop = (): void => { if (fx.on) paintBackdrop(byId('backdrop', HTMLCanvasElement), isDark()); };
+addEventListener('resize', backdrop);
 const isDark = (): boolean => { const t = root.dataset['theme']; return t === 'dark' || (t !== 'light' && darkSystem.matches); };
 function recolour(): void {
+  backdrop();
   root.classList.toggle('dark', isDark());
   const label = themeBtn.querySelector('span');
   if (label) label.textContent = isDark() ? 'Light' : 'Dark';
