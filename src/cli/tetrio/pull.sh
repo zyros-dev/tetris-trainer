@@ -32,7 +32,7 @@ trap 'kill $saver 2>/dev/null' EXIT
 trap 'exit 143' TERM INT
 
 while :; do
-	keep -deep collect
+	[ -n "$(find data/players.jsonl -mmin -360 2>/dev/null)" ] || keep -deep collect
 	keep -each "$each" replays
 	keep -each "$each" matches
 	each=$((each + 200))
