@@ -30,7 +30,7 @@ Pushing to `main` publishes the site to GitHub Pages.
     go run ./tetrio -each 200 matches  # this week's Tetra League replays, evenly by rank
     go run ./tetrio -each 200 replays  # this week's Quick Play replays, evenly by rank
 
-`src/cli/tetrio/pull.sh` does the downloading unattended: it restarts what fails, packs the games to about a fifth of their size and pushes them to the `tetrio-data` branch. On another machine it picks up from that branch; `tetrio-pull.service` runs it under systemd:
+`src/cli/tetrio/pull.sh` does the downloading unattended: it restarts what fails, packs the games to about a fifth of their size and pushes them to a private repository, `tetris-trainer-data` (set `REPLAYS` to use another). On another machine it picks up from there; `tetrio-pull.service` runs it under systemd:
 
     mkdir -p ~/.config/systemd/user
     sed "s|@REPO@|$PWD|" src/cli/tetrio/tetrio-pull.service > ~/.config/systemd/user/tetrio-pull.service

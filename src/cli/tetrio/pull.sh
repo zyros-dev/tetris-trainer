@@ -3,6 +3,7 @@ set -u
 cd "$(dirname "$0")/../../.."
 each=${1:-200}
 archive=data/archive
+repo=${REPLAYS:-https://github.com/zyros-dev/tetris-trainer-data}
 bin=data/tetrio
 mkdir -p data
 exec 9>data/pull.lock
@@ -12,12 +13,7 @@ flock -n 9 || { echo "already running"; exit 0; }
 tetrio() { "$bin" -file data/players.jsonl -archive "$archive" "$@"; }
 
 if [ ! -e "$archive/.git" ]; then
-	git worktree prune
-	if git fetch -q origin tetrio-data:tetrio-data 2>/dev/null || git rev-parse -q --verify tetrio-data >/dev/null; then
-		git worktree add -q "$archive" tetrio-data || exit 1
-	else
-		git worktree add -q --orphan -b tetrio-data "$archive" || exit 1
-	fi
+	git clone -q "$repo" "$archive" || exit 1
 fi
 tetrio unpack || exit 1
 
@@ -26,7 +22,7 @@ save() {
 	[ -s data/players.jsonl ] && xz -6 -c data/players.jsonl >"$archive/players.jsonl.xz"
 	git -C "$archive" add -A
 	git -C "$archive" diff --cached --quiet || git -C "$archive" commit -qm "Add replays"
-	git -C "$archive" push -q -u origin tetrio-data
+	git -C "$archive" push -q origin HEAD:main
 }
 keep() { until tetrio "$@" 9>&-; do echo "$(date -u +%T) $* stopped, trying again in a minute"; sleep 60; done; }
 
