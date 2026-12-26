@@ -26,23 +26,26 @@ const BASE: Record<Type, [number, Cell[]]> = {
 };
 export const SHAPES: Record<Type, Cell[][]> = Object.fromEntries(TYPES.map(t => {
   const [n, cells] = BASE[t], out: Cell[][] = [cells];
-  for (let i = 1; i < 4; i++) out.push(out[i - 1].map(([x, y]): Cell => [n - 1 - y, x]));
+  for (let i = 1; i < 4; i++) out.push((out[i - 1] ?? []).map(([x, y]): Cell => [n - 1 - y, x]));
   return [t, out];
 })) as Record<Type, Cell[][]>;
 
 // Kick offsets are (x right, y up), keyed by from-state then to-state.
-const A = [[0, 0], [-1, 0], [-1, 1], [0, -2], [-1, -2]], B = [[0, 0], [1, 0], [1, -1], [0, 2], [1, 2]];
-const C = [[0, 0], [1, 0], [1, 1], [0, -2], [1, -2]], D = [[0, 0], [-1, 0], [-1, -1], [0, 2], [-1, 2]];
-const KICK: Record<string, number[][]> = { '01': A, 10: B, 12: B, 21: A, 23: C, 32: D, 30: D, '03': C };
-const E = [[0, 0], [-2, 0], [1, 0], [-2, -1], [1, 2]], F = [[0, 0], [2, 0], [-1, 0], [2, 1], [-1, -2]];
-const G = [[0, 0], [-1, 0], [2, 0], [-1, 2], [2, -1]], I = [[0, 0], [1, 0], [-2, 0], [1, -2], [-2, 1]];
-const KICK_I: Record<string, number[][]> = { '01': E, 10: F, 12: G, 21: I, 23: F, 32: E, 30: I, '03': G };
-const KICK_180 = [[0, 0], [0, 1], [1, 0], [-1, 0]];
+const A: Kicks = [[0, 0], [-1, 0], [-1, 1], [0, -2], [-1, -2]], B: Kicks = [[0, 0], [1, 0], [1, -1], [0, 2], [1, 2]];
+const C: Kicks = [[0, 0], [1, 0], [1, 1], [0, -2], [1, -2]], D: Kicks = [[0, 0], [-1, 0], [-1, -1], [0, 2], [-1, 2]];
+type Kicks = [right: number, up: number][];
+const KICK: Record<string, Kicks> = { '01': A, 10: B, 12: B, 21: A, 23: C, 32: D, 30: D, '03': C };
+const E: Kicks = [[0, 0], [-2, 0], [1, 0], [-2, -1], [1, 2]], F: Kicks = [[0, 0], [2, 0], [-1, 0], [2, 1], [-1, -2]];
+const G: Kicks = [[0, 0], [-1, 0], [2, 0], [-1, 2], [2, -1]], I: Kicks = [[0, 0], [1, 0], [-2, 0], [1, -2], [-2, 1]];
+const KICK_I: Record<string, Kicks> = { '01': E, 10: F, 12: G, 21: I, 23: F, 32: E, 30: I, '03': G };
+const KICK_180: Kicks = [[0, 0], [0, 1], [1, 0], [-1, 0]];
 
 export const emptyBoard = (): Board => Array.from({ length: ROWS }, () => Array<Square>(W).fill(0));
+export const at = (b: Board, x: number, y: number): Square => b[y]?.[x] ?? 0;
+export function put(b: Board, x: number, y: number, v: Square): void { const row = b[y]; if (row) row[x] = v; }
 export const spawn = (t: Type): Piece => ({ t, x: t === 'O' ? 4 : 3, y: HID - 2, r: 0 });
-export const cellsOf = (p: Piece): Cell[] => SHAPES[p.t][p.r].map(([x, y]): Cell => [p.x + x, p.y + y]);
-export const fits = (b: Board, p: Piece) => cellsOf(p).every(([x, y]) => x >= 0 && x < W && y >= 0 && y < ROWS && !b[y][x]);
+export const cellsOf = (p: Piece): Cell[] => (SHAPES[p.t][p.r] ?? []).map(([x, y]): Cell => [p.x + x, p.y + y]);
+export const fits = (b: Board, p: Piece): boolean => cellsOf(p).every(([x, y]) => x >= 0 && x < W && y >= 0 && y < ROWS && at(b, x, y) === 0);
 
 export function shift(b: Board, p: Piece, dx: number, dy = 0): Piece | null {
   const n = { ...p, x: p.x + dx, y: p.y + dy };
@@ -51,10 +54,10 @@ export function shift(b: Board, p: Piece, dx: number, dy = 0): Piece | null {
 export function rotate(b: Board, p: Piece, d: number): Piece | null {
   const r = (p.r + d + 4) % 4;
   if (p.t === 'O') return { ...p, kick: 0 };
-  const list = d === 2 ? KICK_180 : (p.t === 'I' ? KICK_I : KICK)[`${p.r}${r}`];
-  for (let i = 0; i < list.length; i++) {
-    const n: Piece = { t: p.t, r, x: p.x + list[i][0], y: p.y - list[i][1] };
-    if (fits(b, n)) return { ...n, kick: i };
+  const list = d === 2 ? KICK_180 : (p.t === 'I' ? KICK_I : KICK)[`${String(p.r)}${String(r)}`] ?? [];
+  for (const [kick, [right, up]] of list.entries()) {
+    const n: Piece = { t: p.t, r, x: p.x + right, y: p.y - up, kick };
+    if (fits(b, n)) return n;
   }
   return null;
 }
@@ -65,16 +68,16 @@ export function drop(b: Board, p: Piece): Piece {
 }
 export function tspin(b: Board, p: Piece, rotatedLast: boolean): Spin {
   if (p.t !== 'T' || !rotatedLast) return null;
-  const full = (x: number, y: number) => x < 0 || x >= W || y >= ROWS || (y >= 0 && !!b[y][x]);
-  const c = [[0, 0], [2, 0], [2, 2], [0, 2]].map(([x, y]) => full(p.x + x, p.y + y));
+  const full = (x: number, y: number): boolean => x < 0 || x >= W || y >= ROWS || at(b, x, y) !== 0;
+  const corners: Cell[] = [[0, 0], [2, 0], [2, 2], [0, 2]], c = corners.map(([x, y]) => full(p.x + x, p.y + y));
   if (c.filter(Boolean).length < 3) return null;
-  return (c[p.r] && c[(p.r + 1) % 4]) || p.kick === 4 ? 'full' : 'mini';
+  return (c[p.r] === true && c[(p.r + 1) % 4] === true) || p.kick === 4 ? 'full' : 'mini';
 }
 export function place(b: Board, p: Piece): { board: Board; cleared: number[] } {
   const n = b.map(r => [...r]);
-  for (const [x, y] of cellsOf(p)) n[y][x] = p.t;
+  for (const [x, y] of cellsOf(p)) put(n, x, y, p.t);
   const cleared: number[] = [];
-  n.forEach((r, y) => r.every(Boolean) && cleared.push(y));
+  n.forEach((r, y) => { if (r.every(Boolean)) cleared.push(y); });
   const kept = n.filter((_, y) => !cleared.includes(y));
   while (kept.length < ROWS) kept.unshift(Array<Square>(W).fill(0));
   return { board: kept, cleared };
@@ -83,11 +86,11 @@ export function holes(b: Board): number {
   let n = 0;
   for (let x = 0; x < W; x++) {
     let roof = false;
-    for (let y = 0; y < ROWS; y++) if (b[y][x]) roof = true; else if (roof) n++;
+    for (let y = 0; y < ROWS; y++) if (at(b, x, y) !== 0) roof = true; else if (roof) n++;
   }
   return n;
 }
-export const isEmpty = (b: Board) => b.every(r => r.every(c => !c));
+export const isEmpty = (b: Board): boolean => b.every(r => r.every(c => c === 0));
 
 export function mulberry(seed: number): () => number {
   return () => {
@@ -98,8 +101,8 @@ export function mulberry(seed: number): () => number {
   };
 }
 export function shuffle<T>(a: readonly T[], rnd: () => number): T[] {
-  const out = [...a];
-  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  const rest = [...a], out: T[] = [];
+  while (rest.length > 0) out.push(...rest.splice(Math.floor(rnd() * rest.length), 1));
   return out;
 }
 
@@ -111,7 +114,9 @@ export interface GameOptions {
   gravity?: number;
   canHold?: boolean; onLock?: (info: LockInfo) => void; onTopOut?: () => void;
 }
-export interface Snapshot { board: Board; queue: Type[]; hold: Type | null; held: boolean; type?: Type; lines: number; pieces: number }
+export interface Snapshot { board: Board; queue: Type[]; hold: Type | null; held: boolean; type: Type | null; lines: number; pieces: number }
+
+const noop = (): void => undefined;
 
 export class Game {
   board: Board; queue: Type[]; gravity: number; canHold: boolean;
@@ -121,37 +126,37 @@ export class Game {
   /** Soft-drop speed in rows per second, 0 when not held. */
   soft = 0;
   presses = 0; born = 0;
-  private fixed: boolean; private rnd: () => number;
+  private readonly fixed: boolean; private readonly rnd: () => number;
   private usedSoft = false; private rotated = false; private autoCounted = false;
   private fall = 0; private lockT = 0; private resets = 0; private low = 0;
 
-  constructor({ board = emptyBoard(), queue = null, seed = (Math.random() * 2 ** 32) | 0, gravity = 1, canHold = true, onLock = () => {}, onTopOut = () => {} }: GameOptions = {}) {
-    this.board = board.map(r => [...r]); this.fixed = !!queue; this.queue = queue ? [...queue] : [];
+  constructor({ board = emptyBoard(), queue = null, seed = (Math.random() * 2 ** 32) | 0, gravity = 1, canHold = true, onLock = noop, onTopOut = noop }: GameOptions = {}) {
+    this.board = board.map(r => [...r]); this.fixed = queue !== null; this.queue = queue ? [...queue] : [];
     this.gravity = gravity; this.canHold = canHold; this.onLock = onLock; this.onTopOut = onTopOut;
     this.rnd = mulberry(seed);
     this.next();
   }
-  private fill() { while (!this.fixed && this.queue.length < 7) this.queue.push(...shuffle(TYPES, this.rnd)); }
-  begin(t: Type) {
+  private fill(): void { while (!this.fixed && this.queue.length < 7) this.queue.push(...shuffle(TYPES, this.rnd)); }
+  begin(t: Type): void {
     this.cur = spawn(t);
     this.presses = this.fall = this.lockT = this.resets = 0; this.usedSoft = this.rotated = this.autoCounted = false;
     this.low = this.cur.y; this.born = this.time;
     if (!fits(this.board, this.cur)) { this.over = true; this.cur = null; this.onTopOut(); }
   }
-  next() {
+  next(): void {
     this.fill(); this.held = false;
     const t = this.queue.shift();
     this.fill();
     if (t) this.begin(t); else this.cur = null;
   }
-  save(): Snapshot { return structuredClone({ board: this.board, queue: this.queue, hold: this.hold, held: this.held, type: this.cur?.t, lines: this.lines, pieces: this.pieces }); }
-  load(s: Snapshot) {
+  save(): Snapshot { return structuredClone({ board: this.board, queue: this.queue, hold: this.hold, held: this.held, type: this.cur?.t ?? null, lines: this.lines, pieces: this.pieces }); }
+  load(s: Snapshot): void {
     const c = structuredClone(s);
     this.board = c.board; this.queue = c.queue; this.hold = c.hold; this.held = c.held; this.lines = c.lines; this.pieces = c.pieces; this.over = false;
     if (c.type) this.begin(c.type);
   }
 
-  private moved(n: Piece, rot = false) {
+  private moved(n: Piece, rot = false): true {
     this.cur = n; this.rotated = rot;
     if (this.lockT > 0 && this.resets < LOCK_RESETS) { this.lockT = 0; this.resets++; }
     return true;
@@ -173,15 +178,15 @@ export class Game {
   swap(): boolean {
     if (!this.cur || this.held || !this.canHold) return false;
     const t = this.cur.t, h = this.hold, born = this.born;
-    if (!h && this.fixed && !this.queue.length) return false;
+    if (!h && this.fixed && this.queue.length === 0) return false;
     this.hold = t;
     if (h) this.begin(h); else this.next();
     this.born = born; this.held = true;
     return true;
   }
-  hardDrop() { if (this.cur) { const n = drop(this.board, this.cur); if (n.y !== this.cur.y) this.rotated = false; this.cur = n; this.lock(); } }
-  ghost() { return this.cur && drop(this.board, this.cur); }
-  lock() {
+  hardDrop(): void { if (this.cur) { const n = drop(this.board, this.cur); if (n.y !== this.cur.y) this.rotated = false; this.cur = n; this.lock(); } }
+  ghost(): Piece | null { return this.cur && drop(this.board, this.cur); }
+  lock(): void {
     const p = this.cur;
     if (!p) return;
     const before = this.board, spin = tspin(before, p, this.rotated), h0 = holes(before);
@@ -192,7 +197,7 @@ export class Game {
     this.next();
     this.onLock(info);
   }
-  tick(ms: number) {
+  tick(ms: number): void {
     if (!this.cur || this.over) return;
     this.time += ms;
     const g = Math.max(this.gravity, this.soft); // rows per second

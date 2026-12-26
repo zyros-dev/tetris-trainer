@@ -235,8 +235,8 @@ function layout(): void {
 function drawDemo(): void {
   const canvas = document.getElementById('demo'), label = document.getElementById('demoKey'), f = demo.frames[demo.i];
   if (!(canvas instanceof HTMLCanvasElement) || label === null || f === undefined) return;
-  const { key, ms: _ms, ...picture } = f;
-  drawBoard(canvas, 22, { rows: 8, lip: 2, ...picture });
+  const { key } = f;
+  drawBoard(canvas, 22, { rows: 8, lip: 2, board: f.board, cur: f.cur ?? null, target: f.target ?? null, mark: f.mark ?? null });
   if (label.textContent !== (key ?? '')) {
     label.replaceChildren();
     if (key !== undefined) { const chip = document.createElement('span'); chip.textContent = key; label.append(chip); }
@@ -255,7 +255,7 @@ function draw(): void {
 }
 /** Plays quietly in the background while someone picks a goal. */
 function botStep(): void {
-  if (bot?.cur == null || bot.pieces > 60) bot = new Game({ gravity: 0, onTopOut: () => { bot = null; } });
+  if (!bot?.cur || bot.pieces > 60) bot = new Game({ gravity: 0, onTopOut: () => { bot = null; } });
   if (bot.cur === null) return;
   const spot = cleanSpots(bot.board, bot.cur.t).sort((a, b) => b.p.y - a.p.y)[0];
   bot.cur = spot?.p ?? drop(bot.board, bot.cur);
@@ -355,7 +355,8 @@ apply(); layout();
 for (let i = 0; i < 12; i++) botStep();
 show('goal');
 requestAnimationFrame(frame);
-void sync.connect().then(refresh);
+// Accounts need the server. The GitHub Pages site has none, so it never asks.
+if (import.meta.env['VITE_ACCOUNTS'] === '1') void sync.connect().then(refresh);
 
 /** A handle for automated checks: what is on screen, and a way to jump to a lesson. */
 export interface TrainerHandle { mode: Mode; waiting: boolean; game: Game | null; drill: Drill | null; profile: Profile; teach: (k: Skill) => void }

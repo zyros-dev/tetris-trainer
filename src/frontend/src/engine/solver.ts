@@ -6,11 +6,11 @@ export type Key = 'left' | 'right' | 'holdLeft' | 'holdRight' | 'cw' | 'ccw' | '
 export interface Route { keys: Key[]; p: Piece }
 export interface Spot { p: Piece; path: [Key, Piece][]; rot: boolean; spin?: Spin }
 
-const slam = (b: Board, p: Piece, dx: number) => { let n = p, m: Piece | null; while ((m = shift(b, n, dx))) n = m; return n; };
+const slam = (b: Board, p: Piece, dx: number): Piece => { let n = p, m: Piece | null; while ((m = shift(b, n, dx))) n = m; return n; };
 // Two placements count as the same if they fill the same shape in the same columns.
-export const footprint = (p: Piece) => {
+export const footprint = (p: Piece): string => {
   const c = cellsOf(p), top = Math.min(...c.map(q => q[1]));
-  return c.map(([x, y]) => `${x},${y - top}`).sort().join(' ');
+  return c.map(([x, y]) => `${String(x)},${String(y - top)}`).sort().join(' ');
 };
 const cache: Partial<Record<Type, Map<string, Route>>> = {};
 /** Shortest key sequence to every column and rotation on an open board. */
@@ -22,18 +22,19 @@ export function finesse(t: Type): Map<string, Route> {
   while (layer.length) {
     const nextLayer: Route[] = [];
     for (const { p, keys } of layer) {
-      const id = `${p.x},${p.r}`;
+      const id = `${String(p.x)},${String(p.r)}`;
       if (seen.has(id)) continue;
       seen.add(id);
       if (!out.has(footprint(p))) out.set(footprint(p), { keys, p });
-      const y = spawn(t).y, go = (n: Piece | null, k: Key) => n && nextLayer.push({ p: { ...n, y }, keys: [...keys, k] });
+      const y = spawn(t).y, go = (n: Piece | null, k: Key): void => { if (n) nextLayer.push({ p: { ...n, y }, keys: [...keys, k] }); };
       go(shift(b, p, -1), 'left'); go(shift(b, p, 1), 'right');
       go(slam(b, p, -1), 'holdLeft'); go(slam(b, p, 1), 'holdRight');
       if (t !== 'O') { go(rotate(b, p, 1), 'cw'); go(rotate(b, p, -1), 'ccw'); }
     }
     layer = nextLayer;
   }
-  return (cache[t] = out);
+  cache[t] = out;
+  return out;
 }
 export function extraPresses(info: LockInfo): number {
   if (!info.straight) return 0;
@@ -58,10 +59,10 @@ export function reachable(b: Board, t: Type): Spot[] {
       seen.add(id);
       const down = shift(b, s.p, 0, 1);
       if (!down) {
-        const spin = tspin(b, s.p, s.rot), key = cellsOf(s.p).map(String).sort().join(' ') + (spin || '');
+        const spin = tspin(b, s.p, s.rot), key = cellsOf(s.p).map(String).sort().join(' ') + (spin ?? '');
         if (!out.has(key)) out.set(key, { ...s, spin });
       }
-      const go = (p: Piece | null, k: Key, rot: boolean) => p && nq.push({ p, path: [...s.path, [k, p]], rot });
+      const go = (p: Piece | null, k: Key, rot: boolean): void => { if (p) nq.push({ p, path: [...s.path, [k, p]], rot }); };
       go(shift(b, s.p, -1), 'left', false); go(shift(b, s.p, 1), 'right', false);
       go(rotate(b, s.p, 1), 'cw', true); go(rotate(b, s.p, -1), 'ccw', true);
       if (down) { const d = drop(b, s.p); go(d, 'soft', false); go(down, 'down', false); }
@@ -70,15 +71,16 @@ export function reachable(b: Board, t: Type): Spot[] {
   }
   return [...out.values()];
 }
-export const tspinDoubles = (b: Board) => reachable(b, 'T').filter(s => s.spin === 'full' && place(b, s.p).cleared.length === 2);
+export const tspinDoubles = (b: Board): Spot[] => reachable(b, 'T').filter(s => s.spin === 'full' && place(b, s.p).cleared.length === 2);
 
 // Finds placements for the whole queue, in order, that empty the board.
 export function solveAllClear(b: Board, queue: Type[], height: number): Spot[] | null {
-  if (!queue.length) return isEmpty(b) ? [] : null;
-  for (const s of reachable(b, queue[0])) {
+  const [first, ...later] = queue;
+  if (first === undefined) return isEmpty(b) ? [] : null;
+  for (const s of reachable(b, first)) {
     if (cellsOf(s.p).some(([, y]) => y < ROWS - height)) continue;
     const { board, cleared } = place(b, s.p);
-    const rest = solveAllClear(board, queue.slice(1), height - cleared.length);
+    const rest = solveAllClear(board, later, height - cleared.length);
     if (rest) return [s, ...rest];
   }
   return null;

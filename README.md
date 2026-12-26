@@ -1,21 +1,21 @@
-# Tetris trainer
+# Stack trainer
 
 A stacking trainer you can just sit down and play. Pick a goal, play, and now and then it pauses, shows one short animated lesson, has you practise until you pass, then puts you back in the same game.
 
-## Run it
+Made for a keyboard. Progress is kept in your browser; there is no account.
 
-    npm start     # then open http://localhost:8080
-    npm test
+## Work on it
 
-Plain HTML, CSS and JavaScript modules. No build step and no dependencies.
+    make setup                         # install
+    make check                         # static analysis
+    cd src/frontend && npm run dev     # run it locally
+    cd src/frontend && npm test        # game and drill tests
+
+Pushing to `main` publishes the site to GitHub Pages.
 
 ## Where things are
 
-- `src/engine.js` game rules (SRS, 7-bag, hold, lock delay, T-spins)
-- `src/solver.js` fewest key presses, reachable spots, all-clear search
-- `src/drills.js` the five practice exercises and what counts as a pass
-- `src/coach.js` measures play and picks what to teach next
-- `src/demo.js` animated lessons
-- `src/main.js` screen, folding panel and the play / lesson / practice loop
-
-Progress and settings are kept in the browser only.
+- `src/frontend/src/engine` game rules and the searches behind the coaching
+- `src/frontend/src/coach` measuring play, choosing what to teach, drills and lessons
+- `src/frontend/src/ui` screen, panel, input, sound
+- `src/frontend/src/sync` optional saving to an account, for a server that does not exist yet
