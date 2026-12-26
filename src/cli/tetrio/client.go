@@ -27,7 +27,7 @@ func newChannel() *client {
 // newInoue reads replays from inoue.szy.lol, which passes them on from TETR.IO with a bot
 // account. It is not affiliated with TETR.IO, and it asks not to be spammed.
 func newInoue() *client {
-	return &client{root: "https://inoue.szy.lol/api", gap: 2 * time.Second, http: http.Client{Timeout: time.Minute}}
+	return &client{root: "https://inoue.szy.lol/api", gap: time.Second, http: http.Client{Timeout: time.Minute}}
 }
 
 var errNotFound = errors.New("not found")

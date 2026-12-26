@@ -4,14 +4,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
 const (
 	pagesPerRank     = 4
-	matchesPerPlayer = 2 // more would let the busiest players speak for their rank
+	matchesPerPlayer = 3 // more would let the busiest players speak for their rank
 )
 
 type match struct {
@@ -53,54 +55,73 @@ func matches(dir string, each int) error {
 		return err
 	}
 
-	start, fetched := time.Now(), 0
-	for busy := true; busy; {
-		busy = false
-		for _, rank := range ranks {
-			if held[rank] >= each || len(waiting[rank]) == 0 {
-				continue
-			}
-			busy = true
-			pick := rand.IntN(len(waiting[rank]))
-			id := waiting[rank][pick]
-			waiting[rank] = append(waiting[rank][:pick], waiting[rank][pick+1:]...)
+	// Two servers, so finding matches and downloading them can go on side by side.
+	type found struct {
+		rank string
+		match
+	}
+	queue := make(chan found, 100)
+	var lookup error
+	go func() {
+		defer close(queue)
+		queued := maps.Clone(held)
+		for busy := true; busy; {
+			busy = false
+			for _, rank := range ranks {
+				if queued[rank] >= each || len(waiting[rank]) == 0 {
+					continue
+				}
+				busy = true
+				pick := rand.IntN(len(waiting[rank]))
+				id := waiting[rank][pick]
+				waiting[rank] = slices.Delete(waiting[rank], pick, pick+1)
 
-			var recent struct {
-				Entries []match `json:"entries"`
-			}
-			if err := channel.get("/users/"+id+"/records/league/recent?limit=5", &recent); err != nil {
-				return err
-			}
-			taken := 0
-			for _, m := range recent.Entries {
-				path := filepath.Join(folder(rank), m.ReplayID+".json.gz")
-				if m.Deleted || taken == matchesPerPlayer || held[rank] >= each || exists(path) {
-					continue
+				var recent struct {
+					Entries []match `json:"entries"`
 				}
-				taken++
-				body, err := inoue.fetch("/replay/" + m.ReplayID)
-				if errors.Is(err, errNotFound) {
-					continue
+				if lookup = channel.get("/users/"+id+"/records/league/recent?limit=10", &recent); lookup != nil {
+					return
 				}
-				if err != nil {
-					return err
-				}
-				game, err := anonymousMatch(m, body)
-				if err != nil {
-					return fmt.Errorf("match %s: %w", m.ReplayID, err)
-				}
-				if err := pack(path, game); err != nil {
-					return err
-				}
-				held[rank]++
-				if fetched++; fetched%100 == 0 {
-					fmt.Printf("%d downloaded (%s)\n", fetched, time.Since(start).Round(time.Second))
+				taken := 0
+				for _, m := range recent.Entries {
+					if !m.Deleted && taken < matchesPerPlayer && queued[rank] < each {
+						taken++
+						queued[rank]++
+						queue <- found{rank, m}
+					}
 				}
 			}
 		}
+	}()
+
+	start, fetched := time.Now(), 0
+	for m := range queue {
+		path := filepath.Join(folder(m.rank), m.ReplayID+".json.gz")
+		if exists(path) {
+			continue
+		}
+		body, err := inoue.fetch("/replay/" + m.ReplayID)
+		if errors.Is(err, errNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		game, err := anonymousMatch(m.match, body)
+		if err != nil {
+			fmt.Printf("skipped a match: %v\n", err)
+			continue
+		}
+		if err := pack(path, game); err != nil {
+			return err
+		}
+		held[m.rank]++
+		if fetched++; fetched%100 == 0 {
+			fmt.Printf("%d downloaded (%s)\n", fetched, time.Since(start).Round(time.Second))
+		}
 	}
 	tally(held)
-	return nil
+	return lookup // written before the queue closed
 }
 
 type anonymousSide struct {
