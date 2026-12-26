@@ -16,13 +16,14 @@
   <div class="brand"><img src="./icon.svg" alt="" width="24" height="24"><button id="back" class="quiet"></button></div>
   <nav>
     <button id="settingsBtn" class="quiet">Settings</button>
+    <button id="fxBtn" class="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg><span></span></button>
     <button id="themeBtn" class="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg><span></span></button>
   </nav>
 </header>
 <main id="page" hidden></main>
 <main id="play" hidden>
   <section id="stage" aria-label="Game">
-    <div id="holdBox"><span>Hold</span><canvas id="hold"></canvas></div>
+    <div id="holdBox"><span>Hold</span><canvas id="hold"></canvas><div id="shouts" aria-hidden="true"></div></div>
     <div id="boardBox"><canvas id="board" aria-label="Game board"></canvas><div id="veil" hidden></div></div>
     <div id="nextBox"><span>Next</span><canvas id="next"></canvas></div>
   </section>
@@ -30,6 +31,7 @@
   <aside id="notes" aria-live="polite"></aside>
   <div id="pad"></div>
 </main>
+<canvas id="fx" aria-hidden="true"></canvas>
 <dialog id="intro" aria-labelledby="introTitle">
   <h1 id="introTitle">Let's start by benchmarking where you're at</h1>
   <p>You'll play 40 lines for as much attack power as you can, then dig for a minute. Your results fill in a skill tree and suggest something to practise.</p>

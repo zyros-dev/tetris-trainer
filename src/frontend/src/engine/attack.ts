@@ -5,7 +5,7 @@ const LINES = ['', 'single', 'double', 'triple', 'quad'];
 
 export class Attack {
   total = 0; last: { name: string; sent: number } | null = null;
-  private combo = -1; private streak = -1;
+  combo = -1; streak = -1;
   restart(): void { this.combo = this.streak = -1; }
   add(i: LockInfo): void {
     if (i.lines === 0) { this.combo = -1; return; }

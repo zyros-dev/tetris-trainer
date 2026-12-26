@@ -6,6 +6,7 @@
   --I: light-dark(#2a9fb5, #56c2d6); --J: light-dark(#3f66c8, #7597ee); --L: light-dark(#e5842b, #f0a35c); --O: light-dark(#ddb01e, #ecc94b);
   --S: light-dark(#4a9f58, #74c481); --T: light-dark(#9a54be, #bd80dd); --Z: light-dark(#d94f55, #ee7f84);
 }
+:root { --rank-D: #ab98ae; --rank-C: #b584d6; --rank-B: #8099f2; --rank-A: #5cc56b; --rank-S: #eabf3c; --rank-SS: #f39a45; --rank-U: #ff7256; --rank-X: #ff82f4 }
 :root[data-theme=light] { color-scheme: light }
 :root[data-theme=dark] { color-scheme: dark }
 * { box-sizing: border-box; min-width: 0 }
@@ -24,8 +25,8 @@ header { display: flex; justify-content: space-between; padding: 8px clamp(16px,
 .brand { display: flex; align-items: center; gap: 10px }
 nav { display: flex; gap: 24px }
 .quiet { color: var(--soft); font-weight: 700 } .quiet:hover { color: var(--ink) }
-#themeBtn { display: flex; align-items: center; gap: 7px }
-#themeBtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round } .dark #themeBtn svg { fill: currentColor }
+#themeBtn, #fxBtn { display: flex; align-items: center; gap: 7px }
+#themeBtn svg, #fxBtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round } .full #fxBtn svg { fill: var(--gold); stroke: var(--gold) } .dark #themeBtn svg { fill: currentColor }
 .link { font-weight: 700; border-bottom: 2px solid currentColor; min-height: 0; padding: 4px 0 1px; align-self: flex-start } .link:hover { color: var(--accent) }
 .go { background: var(--ink); color: var(--bg); font-weight: 700; font-size: 18px; padding: 14px 26px; border-radius: 4px; align-self: flex-start } .go:hover { background: var(--accent); color: var(--on) }
 .go:disabled { background: none; color: var(--soft); box-shadow: inset 0 0 0 2px var(--line); cursor: default }
@@ -54,7 +55,7 @@ nav { display: flex; gap: 24px }
 .gD { --rank: #ab98ae } .gC { --rank: #b584d6 } .gB { --rank: #8099f2 } .gA { --rank: #5cc56b } .gS { --rank: #eabf3c } .gSS { --rank: #f39a45 } .gU { --rank: #ff7256 } .gX { --rank: #ff82f4 }
 .rank { --size: 34px; width: var(--size); height: var(--size); flex: none; overflow: visible } .rank.ghost { color: var(--line) } .node .ghost { color: var(--stone) } .done { width: 34px; height: 34px; padding: 6px; display: grid; place-items: center; background: var(--ink); color: var(--bg) }
 .sheet { position: absolute; width: 0; height: 0; overflow: hidden }
-.tab > .rank { --size: 52px; margin: -4px -4px 0 0 } .ladder .rank { --size: 26px } .node small .rank { --size: 22px } #veil .rank { --size: 150px; filter: drop-shadow(0 0 22px var(--rank)); animation: land .35s cubic-bezier(.2, 1.5, .4, 1) } .sub .rank, #notes p .rank { --size: 24px; vertical-align: -6px }
+.tab > .rank { --size: 52px; margin: -4px -4px 0 0 } .ladder .rank { --size: 26px } .node small .rank { --size: 22px } #veil .rank { --size: 150px; } .sub .rank, #notes p .rank { --size: 24px; vertical-align: -6px }
 .node:hover strong { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px }
 .node.on > .rank { outline: 3px solid var(--accent); outline-offset: 3px } .node.on strong { font-weight: 700 }
 b svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 3 }
@@ -110,3 +111,24 @@ input[type=range] { grid-column: 1 / -1; width: 100%; height: 24px; margin: 0; a
   .goal { grid-template-columns: 90px 1fr; gap: 16px } .goal .pic { width: 90px }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
+
+.auto { display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 900; padding: 16px 34px 16px 26px } .auto svg { width: 26px; height: 26px; fill: currentColor }
+#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5 }
+#boardBox { will-change: transform }
+#holdBox { position: relative } #shouts { visibility: visible; position: absolute; right: 10px; top: calc(var(--lip) + 150px); width: max-content }
+.shout { transform-origin: right; display: grid; justify-items: end; text-align: right; line-height: 1.1; animation: shout 1.5s both } .shout strong { font-size: 30px; font-weight: 900; color: var(--ink) } .shout span { font-size: 19px; font-weight: 900; white-space: pre-line; color: var(--gold) } .shout.big strong { font-size: 44px; max-width: 5.5em }
+@keyframes shout { 0% { scale: .3; opacity: 0; rotate: -8deg } 9% { scale: 1.22; opacity: 1; rotate: 2deg } 16% { scale: 1; rotate: 0deg } 74% { opacity: 1; translate: 0 0 } 100% { opacity: 0; translate: 0 -26px } }
+.full .go { box-shadow: 0 6px 0 color-mix(in srgb, var(--ink) 55%, var(--bg)); border-radius: 10px; transition: translate .12s cubic-bezier(.3, 1.5, .45, 1), box-shadow .12s, scale .18s cubic-bezier(.3, 1.9, .45, 1) }
+.full .auto { background: var(--gold); color: #1b1503; box-shadow: 0 7px 0 #9a7208 } .full .auto:hover { background: #f5c83a; color: #1b1503 }
+.full .go:hover { scale: 1.03 } .full .go:active { translate: 0 6px; box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 55%, var(--bg)); scale: .98 } .full .go:disabled { box-shadow: inset 0 0 0 2px var(--line); scale: 1; translate: none }
+.full .link, .full .quiet, .full .node, .full .goal { transition: scale .2s cubic-bezier(.3, 1.9, .45, 1) } .full .link:active, .full .quiet:active, .full .node:active, .full .goal:active { scale: .93 }
+.full .tab .pic, .full .rank, .full .goal .pic { transition: translate .25s cubic-bezier(.3, 1.9, .45, 1), scale .25s cubic-bezier(.3, 1.9, .45, 1) } .full .tab:hover .pic, .full .goal:hover .pic { translate: 0 -4px } .full .tab:hover > .rank, .full .node:hover > .rank { scale: 1.18 } .full .ranks li:hover > .rank { translate: 0 -9px }
+.full .tab { border-radius: 12px 12px 0 0 } .full .open { border-radius: 0 0 12px 12px }
+.full .arrive .step { animation: grow .5s cubic-bezier(.3, 1.45, .45, 1) both; animation-delay: calc(var(--up) * 45ms); transform-origin: bottom } .full .arrive .ranks li > .rank { animation: hop .45s cubic-bezier(.3, 1.52, .45, 1) both; animation-delay: calc(var(--up) * 45ms + 160ms) }
+.full .cols .node { animation: pop .3s cubic-bezier(.3, 1.52, .45, 1) both } .full .cols .node:nth-of-type(2) { animation-delay: 35ms } .full .cols .node:nth-of-type(3) { animation-delay: 70ms } .full .cols .node:nth-of-type(4) { animation-delay: 105ms } .full .cols .node:nth-of-type(5) { animation-delay: 140ms } .full .cols .node:nth-of-type(6) { animation-delay: 175ms }
+.full .dots .fresh { animation: thump .38s cubic-bezier(.3, 1.6, .45, 1) } .full #veil strong { animation: hop .35s cubic-bezier(.3, 1.52, .45, 1) } .full #veil .rank { animation: slam .5s cubic-bezier(.3, 1.4, .45, 1) } .full #notes .bad:not(:empty) { animation: shudder .32s } .full kbd { transition: translate .1s } .full .steps .done kbd { translate: 0 3px }
+.full dialog[open] { animation: hop .3s cubic-bezier(.3, 1.4, .45, 1) } .full #settings[open] { animation: from-left .3s cubic-bezier(.3, 1.2, .45, 1) }
+@keyframes grow { from { transform: scaleY(0) } } @keyframes hop { from { translate: 0 18px; scale: .6; opacity: 0 } } @keyframes pop { from { scale: .8; opacity: 0 } } @keyframes thump { from { scale: 2.4 } } @keyframes slam { 0% { scale: 3.4; rotate: -14deg; opacity: 0 } 45% { scale: .86; rotate: 3deg; opacity: 1 } 100% { scale: 1; rotate: 0deg } } @keyframes shudder { 25% { translate: -7px 0 } 50% { translate: 6px 0 } 75% { translate: -3px 0 } }
+@media (max-width: 900px) { .auto { font-size: 24px } .shout strong { font-size: 18px } .shout.big strong { font-size: 24px } .shout span { font-size: 13px } nav { gap: 12px } #fxBtn span { display: none } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: .01ms !important } .shout { animation: none } }
+@media (max-width: 700px) { .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)) !important } .tab { overflow: hidden } .ranks li > .rank { --size: 26px } .step { --block: 6px } .ranks ol { height: 120px } .ranks li:first-child { padding-bottom: 0 } .ranks li > small, .ranks figcaption { display: none } }
