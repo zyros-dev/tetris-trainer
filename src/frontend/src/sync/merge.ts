@@ -1,7 +1,7 @@
 import { ALL_IDS, KEEP_RUNS } from '../train/profile';
 import type { Profile } from '../train/profile';
-import { raise } from '../train/tree';
-import type { AllPasses, Passes } from '../train/tree';
+import { LADDER, raise } from '../train/tree';
+import type { AllPasses } from '../train/tree';
 
 export function reconcile(saved: Profile, local: Profile): Profile {
   const newest = local.at >= saved.at ? local : saved, older = newest === local ? saved : local;
@@ -10,7 +10,7 @@ export function reconcile(saved: Profile, local: Profile): Profile {
   const grades = { ...older.grades };
   raise(grades, newest.grades);
   const passes: AllPasses = {};
-  for (const id of ALL_IDS) { const a = saved.passes[id], b = local.passes[id]; if (a ?? b) passes[id] = [0, 1, 2, 3].map(i => Math.max(a?.[i] ?? 0, b?.[i] ?? 0)) as Passes; }
+  for (const id of ALL_IDS) { const a = saved.passes[id], b = local.passes[id]; if (a ?? b) passes[id] = LADDER.map((_, i) => Math.max(a?.[i] ?? 0, b?.[i] ?? 0)); }
   const climb = local.climb.length >= saved.climb.length ? local.climb : saved.climb;
   const runs = new Map([...saved.runs, ...local.runs].map(r => [r.at, r]));
   return {

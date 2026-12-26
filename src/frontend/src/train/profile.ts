@@ -1,5 +1,5 @@
-import { BRANCHES, isGoal, isId, isLetter, points, raise } from './tree';
-import type { AllPasses, Goal, Id, Letter, Passes } from './tree';
+import { BRANCHES, LADDER, isGoal, isId, isLetter, points, raise } from './tree';
+import type { AllPasses, Goal, Id, Letter } from './tree';
 import { gradeLog } from './rate';
 
 export type Mark = 0 | 1 | 2;
@@ -33,7 +33,7 @@ export function parseProfile(raw: unknown): Profile {
   p.twists = list(raw['twists']).map(v => num(v)).filter(v => v > 0);
   p.quads = list(raw['quads']).map(v => num(v)).filter(v => v > 0);
   const passes = isRecord(raw['passes']) ? raw['passes'] : null;
-  for (const id of ALL_IDS) { const [c, b, a, s] = list(passes?.[id]).map(v => num(v)), got: Passes = [c ?? 0, b ?? 0, a ?? 0, s ?? 0]; if (got.some(n => n > 0)) p.passes[id] = got; }
+  for (const id of ALL_IDS) { const saved = list(passes?.[id]), got = LADDER.map((_, i) => num(saved[i])); if (got.some(n => n > 0)) p.passes[id] = got; }
   p.sets = num(raw['sets']); p.at = num(raw['at']);
   p.climb = list(raw['climb']).filter((c): c is unknown[] => Array.isArray(c)).map((c): [number, number] => [num(c[0]), num(c[1])]).slice(-KEEP_CLIMB);
   p.runs = list(raw['runs']).filter(isRecord).slice(-KEEP_RUNS).map(r => ({

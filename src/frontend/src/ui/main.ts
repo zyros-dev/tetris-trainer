@@ -15,7 +15,7 @@ import { pace, paceRank } from '../train/rate';
 import { byId, esc } from './dom';
 import { ACTIONS, ACTION_LIST, BIND_LIST, Input, isBind, keyName } from './input';
 import type { Action, Bind } from './input';
-import { branchOf, goals, keySteps, setBar, profileButtons, seconds, settings as settingsPage, tree } from './screens';
+import { badge, branchOf, goals, keySteps, setBar, profileButtons, seconds, settings as settingsPage, tree } from './screens';
 import { ZYROS, isSlider, loadSettings, saveSettings, setShown, setupOf, shownValue, unitText } from './settings';
 import { play as sounds, sound } from './sound';
 import { LIP, drawBoard, drawPieces, readColours } from './view';
@@ -152,7 +152,7 @@ function showNotes(): void {
   if (screen !== 'practice' || !session) return;
   const s = SKILLS[session.id], { phase, limit } = session;
   if (result) {
-    const t = towards(session.id, profile.grades, profile.passes), left = t ? `${setBar(t.have, t.need)}<p>${String(t.have)} of ${String(t.need)} sets passed towards ${t.next}</p>` : '';
+    const t = towards(session.id, profile.grades, profile.passes), left = t ? `${setBar(t.have, t.need)}<p>${String(t.have)} of ${String(t.need)} sets passed towards ${badge(t.next)}</p>` : '';
     const change = before === undefined || result.seconds === null ? '' : `<p>${result.seconds < before ? `${(before - result.seconds).toFixed(1)} s faster than your best` : `Your best is ${before.toFixed(1)} s`}</p>`;
     notes.innerHTML = `<h1>${s.name}</h1><p>${result.seconds === null ? `A ${result.target} needs ${String(NEED)} of your last ${String(WINDOW)} under ${String(limit)} s. It comes round again later.${had === undefined ? '' : ` You keep your ${had}.`}` : `${result.seconds.toFixed(1)} seconds a puzzle`}</p>${left}${change}`;
     return;
@@ -173,7 +173,7 @@ function veilHtml(): string {
   if (paused) return '<strong>Paused</strong><span>Press any key to go on</span>';
   if (beat === 'ready' && run) return `<strong>${dare ? dareName(dare) : TESTS[run.test].name}</strong><span>${dare ? 'Land them while you clear 40 lines' : TESTS[run.test].line}</span><span class="press">Press any key</span>`;
   if (beat === 'wait') return note !== null && session?.phase === 'timed' ? `<strong>Missed</strong><span>${esc(note)}</span>` : `<strong>${screen === 'practice' && session ? phaseName(session) : 'Ready'}</strong>`;
-  if (beat === 'result' && screen === 'practice' && result) { const up = SKILLS[upNext].name; const now = profile.grades[result.id] ?? ''; return `${result.grade === null ? '<strong>Not yet</strong>' : rose ? `<strong class="grade g${now}">${now}</strong>` : '<strong>Passed</strong>'}<span>Next: ${up}</span>`; }
+  if (beat === 'result' && screen === 'practice' && result) { const up = SKILLS[upNext].name; const now = profile.grades[result.id] ?? null; return `${result.grade === null ? '<strong>Not yet</strong>' : rose ? badge(now) : '<strong>Passed</strong>'}<span>Next: ${up}</span>`; }
   return '';
 }
 function showVeil(): void { const h = veilHtml(); veil.hidden = h === ''; veil.innerHTML = h; }

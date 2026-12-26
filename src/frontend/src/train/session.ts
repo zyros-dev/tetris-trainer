@@ -2,14 +2,13 @@ import { Game, cellsOf } from '../engine/game';
 import type { LockInfo, Piece } from '../engine/game';
 import { Feeder } from './puzzles';
 import type { Puzzle, Rnd } from './puzzles';
-import { SKILLS, level, limitFor, rank } from './tree';
+import { LADDER, SKILLS, level, limitFor, rank } from './tree';
 import type { Id, Letter } from './tree';
 import type { Key } from '../engine/solver';
 
 export type Phase = 'coached' | 'alone' | 'timed';
 export type Mark = 'good' | 'slow' | 'miss';
 export const NEED = 4, WINDOW = 5, STREAK = 5, QUICK = 3, MOST_BOARDS = 14;
-export const NEXT: Record<Letter, Letter> = { D: 'C', C: 'B', B: 'A', A: 'S', S: 'S' };
 export interface SessionEvents { solved: (info: LockInfo) => void; missed: (why: string) => void; placed: (info: LockInfo) => void; phase: () => void; finished: (r: Result) => void }
 export interface Result { id: Id; target: Letter; limit: number; seconds: number | null; grade: Letter | null }
 interface Try { seconds: number; clean: boolean }
@@ -22,7 +21,7 @@ export class Session {
   private readonly shown: number; private readonly feed: Feeder; private readonly on: SessionEvents;
   constructor(id: Id, seenBefore: boolean, on: SessionEvents, rnd: Rnd = Math.random, grade: Letter = 'D') {
     this.id = id; this.on = on; this.feed = new Feeder(SKILLS[id].make, rnd);
-    this.target = NEXT[grade]; this.limit = limitFor(id, this.target); this.shown = seenBefore ? 2 : 5;
+    this.target = LADDER[rank(grade)] ?? 'X'; this.limit = limitFor(id, this.target); this.shown = seenBefore ? 2 : 5;
     if (seenBefore && rank(grade) > 0) this.phase = 'alone';
     this.fresh();
   }

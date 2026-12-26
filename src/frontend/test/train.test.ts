@@ -55,7 +55,7 @@ test('digging keeps rows coming and counts them', () => {
 test('suggestions follow the goal and never skip a step', () => {
   assert.deepEqual(suggest({}, 'tspins')[0], 'slot');
   assert.ok(!suggest({}, 'tspins').includes('ahead'));
-  assert.ok(!suggest({ slot: 'S' }, 'tspins').includes('slot'));
+  assert.ok(!suggest({ slot: 'X' }, 'tspins').includes('slot'));
 });
 test('saved progress survives a round trip and junk', () => {
   const p = { ...newProfile(), goal: 'tspins' as const, grades: { slot: 'B' as const }, best: { slot: 2.5 }, first: { slot: 3 }, climb: [[1, 2]] as [number, number][], at: 5 };

@@ -3,7 +3,8 @@ import type { Maker } from './puzzles';
 import { TYPES } from '../engine/game';
 
 export type Goal = 'speed' | 'tspins' | 'digging' | 'clears';
-export type Letter = 'S' | 'A' | 'B' | 'C' | 'D';
+export const RANKS = ['D', 'C', 'B', 'A', 'S', 'SS', 'U', 'X'] as const;
+export type Letter = (typeof RANKS)[number];
 export type Id = 'gaps' | 'plan' | 'six3' | 'well' | 'quad2' | 'quad3' | 'slide' | 'turn' | 'bounce' | 'pressO' | 'pressI' | 'pressSZ' | 'pressT' | 'pressJ' | 'pressL' | 'keys' | 'pressStack' | 'tuck' | 'sz' | 'jl' | 'slot' | 'roof' | 'ahead' | 'ahead3' | 'ahead5' | 'twice' | 'again' | 'thrice' | 'tst' | 'tstRoof' | 'tst2' | 'tstTsd' | 'clean' | 'moving' | 'deep' | 'clear3' | 'clear4';
 export interface Skill {
   name: string; tip: string; why: string; make: Maker;
@@ -70,26 +71,28 @@ export const GOALS: Record<Goal, { name: string; line: string; first: Id[] }> = 
 };
 export const GOAL_LIST: readonly Goal[] = ['speed', 'tspins', 'digging', 'clears'];
 export const isGoal = (v: unknown): v is Goal => GOAL_LIST.some(g => g === v);
-export const isLetter = (v: unknown): v is Letter => v === 'S' || v === 'A' || v === 'B' || v === 'C' || v === 'D';
+export const isLetter = (v: unknown): v is Letter => RANKS.some(r => r === v);
 export const letter = (v: number, [a, b, c]: readonly [number, number, number]): Letter => (v <= a ? 'A' : v <= b ? 'B' : v <= c ? 'C' : 'D');
-export const rank = (l: Letter | undefined): number => (l === undefined ? 0 : { D: 0, C: 1, B: 2, A: 3, S: 4 }[l]);
-export const LADDER = ['C', 'B', 'A', 'S'] as const;
-export const SETS: Record<(typeof LADDER)[number], number> = { C: 1, B: 4, A: 10, S: 20 };
-export type Passes = [c: number, b: number, a: number, s: number];
-export const limitFor = (id: Id, l: Letter): number => { const [a, b, c] = SKILLS[id].par; return l === 'S' ? Math.round(a * 7.5) / 10 : l === 'A' ? a : l === 'B' ? b : c; };
-export const level = (seconds: number, id: Id): Letter => (seconds <= limitFor(id, 'S') ? 'S' : letter(seconds, SKILLS[id].par));
-export const passedAt = (p: Passes | undefined, l: (typeof LADDER)[number]): number => (p ? p.slice(LADDER.indexOf(l)).reduce((a, b) => a + b, 0) : 0);
-export function pass(p: Passes | undefined, l: Letter): Passes {
-  const out: Passes = p ? [...p] : [0, 0, 0, 0];
-  if (l !== 'D') out[LADDER.indexOf(l)] = (out[LADDER.indexOf(l)] ?? 0) + 1;
-  return out;
+export const rank = (l: Letter | undefined): number => (l === undefined ? 0 : RANKS.indexOf(l));
+export type Step = Exclude<Letter, 'D'>;
+export const LADDER = ['C', 'B', 'A', 'S', 'SS', 'U', 'X'] as const satisfies readonly Step[];
+export const SETS: Record<Step, number> = { C: 1, B: 4, A: 8, S: 12, SS: 16, U: 20, X: 24 };
+const QUICKER: Record<'S' | 'SS' | 'U' | 'X', number> = { S: 0.81, SS: 0.65, U: 0.55, X: 0.46 };
+export type Passes = number[];
+export function limitFor(id: Id, l: Letter): number {
+  const [a, b, c] = SKILLS[id].par;
+  if (l === 'A') return a;
+  if (l === 'B') return b;
+  return l === 'C' || l === 'D' ? c : Math.round(a * QUICKER[l] * 10) / 10;
 }
+export const level = (seconds: number, id: Id): Letter => [...LADDER].reverse().find(l => seconds <= limitFor(id, l)) ?? 'D';
+export const passedAt = (p: Passes | undefined, l: Step): number => (p ?? []).slice(LADDER.indexOf(l)).reduce((a, b) => a + b, 0);
+export const pass = (p: Passes | undefined, l: Letter): Passes => LADDER.map((s, i) => (p?.[i] ?? 0) + (s === l ? 1 : 0));
 export const earned = (p: Passes | undefined): Letter | null => [...LADDER].reverse().find(l => passedAt(p, l) >= SETS[l]) ?? null;
-
 const OPENS: Partial<Record<Id, Id>> = { pressO: 'turn', keys: 'pressSZ', tst: 'slot', twice: 'roof', tuck: 'gaps', well: 'gaps' };
 type Grades = Partial<Record<Id, Letter>>;
 export type AllPasses = Partial<Record<Id, Passes>>;
-export function towards(id: Id, grades: Grades, passes: AllPasses): { next: (typeof LADDER)[number]; have: number; need: number } | null {
+export function towards(id: Id, grades: Grades, passes: AllPasses): { next: Step; have: number; need: number } | null {
   const next = LADDER[rank(grades[id])];
   return next === undefined ? null : { next, have: Math.min(SETS[next], passedAt(passes[id], next)), need: SETS[next] };
 }
@@ -106,5 +109,5 @@ export function suggest(grades: Partial<Record<Id, Letter>>, goal: Goal | null, 
     const lean = wanted >= 0 ? wanted * 0.4 - 3 : 0;
     scored.push({ id, v: rank(grades[id]) * 1.2 + (grades[id] === undefined ? 1 : 0) + lean + (locked ? 4 : 0) + i * 0.1 });
   });
-  return scored.filter(s => grades[s.id] !== 'S').sort((x, y) => x.v - y.v).slice(0, most).map(s => s.id);
+  return scored.filter(s => grades[s.id] !== 'X').sort((x, y) => x.v - y.v).slice(0, most).map(s => s.id);
 }
