@@ -3,18 +3,18 @@ import { drop, emptyBoard } from '../engine/game';
 import type { Game, LockInfo } from '../engine/game';
 import { Sync } from '../sync/sync';
 import { readStore, writeStore } from '../sync/storage';
-import { KEEP_RUNS, parseProfile } from '../train/profile';
+import { ALL_IDS, KEEP_RUNS, noteClimb, parseProfile } from '../train/profile';
 import type { Profile } from '../train/profile';
 import { MINUTE, OPENING, Run, TESTS } from '../train/run';
 import type { Test } from '../train/run';
 import { NEED, STREAK, Session, WINDOW } from '../train/session';
 import type { Mark, Result } from '../train/session';
-import { GOALS, SKILLS, TWISTS, isGoal, isId, rank, suggest } from '../train/tree';
-import type { Goal, Id } from '../train/tree';
+import { SKILLS, TWISTS, isGoal, isId, raise, suggest } from '../train/tree';
+import type { Goal, Id, Letter } from '../train/tree';
 import { byId, esc } from './dom';
 import { ACTIONS, ACTION_LIST, BIND_LIST, Input, isBind, keyName } from './input';
 import type { Action, Bind } from './input';
-import { goals, profileButtons, seconds, settings as settingsPage, tree } from './screens';
+import { goals, keySteps, profileButtons, seconds, settings as settingsPage, tree } from './screens';
 import { ZYROS, isSlider, loadSettings, saveSettings, setShown, setupOf, shownValue, unitText } from './settings';
 import { play as sounds, sound } from './sound';
 import { LIP, drawBoard, drawPieces, readColours } from './view';
@@ -30,9 +30,9 @@ type Screen = 'tree' | 'goals' | 'practice' | 'run';
 type Beat = 'ready' | 'go' | 'wait' | 'result';
 let screen: Screen = 'tree', beat: Beat = 'ready', beatMs = 0, paused = false, folded = false;
 let session: Session | null = null, run: Run | null = null, twist = 0, onboarding = false;
-let queue: Id[] = [], turn = 0, sinceRun = 0, note: string | null = null, result: Result | null = null, before: number | undefined;
+type Plan = { kind: 'auto' } | { kind: 'set'; ids: Id[] };
+let plan: Plan = { kind: 'auto' }, turn = 0, upNext: Id = 'gaps', played: Id[] = [], mixing = false, had: Letter | undefined, note: string | null = null, result: Result | null = null, before: number | undefined;
 let flash: Flash[] = [], nudge = 0, rebinding: Bind | null = null;
-const SETS_PER_RUN = 4;
 
 const settings = loadSettings();
 let profile = parseProfile(readStore('stack.profile'));
@@ -52,27 +52,24 @@ function go(to: Screen): void {
   render(); layout();
 }
 function render(): void {
-  if (screen === 'tree') page.innerHTML = tree(profile, suggest(profile.grades, profile.goal));
+  if (screen === 'tree') page.innerHTML = tree(profile, coachPick(), mixing);
   else if (screen === 'goals') page.innerHTML = goals(profile);
   else { showNotes(); showVeil(); }
 }
-function home(): void { session = null; run = null; onboarding = false; refreshTicks(); go('tree'); }
-function refreshTicks(): void {
-  profile.ticked = profile.ticked.filter(id => profile.grades[id] !== 'A');
-  for (const id of suggest(profile.grades, profile.goal)) if (profile.ticked.length < 2 && !profile.ticked.includes(id)) profile.ticked.push(id);
-  save();
+function home(): void { session = null; run = null; onboarding = false; mixing = false; go('tree'); }
+function coachPick(): Id {
+  const open = suggest(profile.grades, profile.goal, 5), rested = open.find(id => !played.slice(-2).includes(id));
+  return rested ?? open[0] ?? ALL_IDS[Math.floor(Math.random() * ALL_IDS.length)] ?? 'gaps';
 }
+const following = (): Id => (plan.kind === 'auto' ? coachPick() : plan.ids[turn++ % plan.ids.length] ?? coachPick());
 function setBeat(b: Beat, ms = 0): void { beat = b; beatMs = ms; input.release(); showVeil(); }
 
-function practise(): void { queue = [...profile.ticked]; turn = 0; sinceRun = 0; nextSet(); }
+function start(p: Plan): void { plan = p; turn = 0; upNext = following(); nextSet(); }
 function nextSet(): void {
-  const id = queue[turn % Math.max(1, queue.length)];
-  if (id === undefined) { home(); return; }
-  if (sinceRun >= SETS_PER_RUN) { sinceRun = 0; startRun('forty'); return; }
-  turn++;
-  before = profile.best[id];
+  const id = upNext;
+  before = profile.best[id]; had = profile.grades[id];
   session = new Session(id, before !== undefined, {
-    placed: effects,
+    placed: info => { effects(info); if (session?.puzzle.keys) { flash = []; showNotes(); } },
     solved: info => { effects(info); flash = []; sounds.hit(session?.done ?? 0); note = null; showNotes(); },
     missed: why => { sounds.miss(); note = why; input.release(); showNotes(); if (session?.phase === 'timed') setBeat('wait', 900); },
     phase: () => { sounds.pause(); showNotes(); note = null; setBeat('wait', 1300); },
@@ -81,9 +78,10 @@ function nextSet(): void {
   run = null; go('practice'); setBeat('wait', 1200);
 }
 function finishSet(r: Result): void {
-  result = r; sinceRun++; profile.sets++;
-  if (r.seconds !== null) profile.best[r.id] = Math.min(r.seconds, before ?? Infinity);
-  if (r.grade !== null && (profile.grades[r.id] === undefined || rank(r.grade) >= rank(profile.grades[r.id]))) profile.grades[r.id] = r.grade;
+  result = r; profile.sets++; played = [...played, r.id].slice(-4);
+  if (r.seconds !== null) { profile.best[r.id] = Math.min(r.seconds, before ?? Infinity); profile.first[r.id] ??= r.seconds; }
+  if (r.grade !== null) raise(profile.grades, { [r.id]: r.grade });
+  noteClimb(profile); upNext = following();
   save(); sync.note('set', { ...r }); void sync.push();
   if (r.grade === null) sounds.pause(); else sounds.pass();
   showNotes(); setBeat('result', 3200);
@@ -97,7 +95,7 @@ function startRun(test: Test, target = 0): void {
 function finishRun(): void {
   const r = run;
   if (!r) return;
-  Object.assign(profile.grades, r.grades());
+  raise(profile.grades, r.grades()); noteClimb(profile);
   if (r.test !== 'dig') {
     profile.runs = [...profile.runs, r.log(Date.now())].slice(-KEEP_RUNS);
     for (const n of TWISTS) if (r.doubles >= n && !profile.twists.includes(n)) profile.twists.push(n);
@@ -125,13 +123,13 @@ function effects(info: LockInfo): void {
 
 const dots = (n: number, of: number): string => `<div class="dots" role="img" aria-label="${String(n)} of ${String(of)}">${Array.from({ length: of }, (_, i) => `<i class="${i < n ? 'on' : i === n ? 'now' : ''}"></i>`).join('')}</div>`;
 function runNotes(r: Run): string {
-  const t = TESTS[r.test], timed = profile.runs.filter(x => x.attack === null), first = timed[0], best = Math.min(...timed.map(x => x.ms));
+  const t = TESTS[r.test], timed = profile.runs.filter(x => x.attack === null), recent = timed.slice(-5).map(x => x.ms).sort((a, b) => a - b);
   const doubles = twist > 0 ? `<p>${String(r.doubles)} of ${String(twist)} T-spin doubles</p>${dots(Math.min(r.doubles, twist), twist)}` : '';
   if (r.over) {
-    const compare = r.test === 'forty' && twist === 0 && timed.length > 1 && first !== undefined ? `<p>${r.ms <= best ? 'This is your best run.' : `Your best is ${seconds(best)}.`} Your first was ${seconds(first.ms)}.</p>` : '';
+    const compare = r.test === 'forty' && twist === 0 && recent.length > 2 ? `<p>You usually take ${seconds(recent[Math.floor(recent.length / 2)] ?? r.ms)} over your last ${String(recent.length)} runs.</p>` : '';
     const title = r.test === 'attack' ? `${String(r.attack.total)} attack` : r.test === 'dig' ? `${String(r.dug)} rows cleared` : `${seconds(r.ms)} seconds`;
     const more = onboarding && r.test === 'attack';
-    return `<h1>${title}</h1>${r.test === 'attack' ? `<p>40 lines in ${seconds(r.ms)}</p>` : ''}${doubles}${compare}<button class="go" id="onwards">${more ? 'Next: dig for a minute' : onboarding ? 'Pick a goal' : 'See the tree'}</button>${more ? '<button class="link" id="skipTests">Skip digging</button>' : ''}`;
+    return `<h1>${title}</h1>${r.test === 'attack' ? `<p>40 lines in ${seconds(r.ms)}</p>` : ''}${doubles}${compare}<button class="go" id="onwards">${more ? 'Next: dig for a minute' : onboarding ? 'Pick a goal' : 'Back to the tree'}</button>${more ? '<button class="link" id="skipTests">Skip digging</button>' : ''}`;
   }
   const { last: hit, total } = r.attack;
   const attack = r.test === 'attack' ? `<p class="attack"><strong>${String(total)}</strong> attack</p><p class="hit">${hit === null ? '' : `${hit.name} <b>+${String(hit.sent)}</b>`}</p>` : '';
@@ -144,24 +142,26 @@ function showNotes(): void {
   const s = SKILLS[session.id], { phase, limit } = session;
   if (result) {
     const change = before === undefined || result.seconds === null ? '' : `<p>${result.seconds < before ? `${(before - result.seconds).toFixed(1)} s faster than your best` : `Your best is ${before.toFixed(1)} s`}</p>`;
-    notes.innerHTML = `<h1>${s.name}</h1><p>${result.seconds === null ? `A ${result.target} needs ${String(NEED)} of your last ${String(WINDOW)} under ${String(limit)} s. It comes round again later.` : `${result.seconds.toFixed(1)} seconds a puzzle`}</p>${change}`;
+    notes.innerHTML = `<h1>${s.name}</h1><p>${result.seconds === null ? `A ${result.target} needs ${String(NEED)} of your last ${String(WINDOW)} under ${String(limit)} s. It comes round again later.${had === undefined ? '' : ` You keep your ${had}.`}` : `${result.seconds.toFixed(1)} seconds a puzzle`}</p>${change}`;
     return;
   }
   const line = phase === 'timed' ? `Solve ${String(NEED)} of your last ${String(WINDOW)} first try, each under ${String(limit)} s`
-    : session.showing ? (phase === 'coached' ? 'Follow the outline and take your time' : 'Follow the outline, then try the next one yourself') : `Solve ${String(STREAK)} in a row without the coach`;
+    : session.showing ? (phase === 'coached' ? session.keys ? 'Press these, in this order' : 'Follow the outline and take your time' : session.keys ? 'Press these, then try the next one yourself' : 'Follow the outline, then try the next one yourself') : `Solve ${String(STREAK)} in a row without the coach`;
+  const steps = session.keys ? keySteps(session.keys, settings.keys) : '';
   const squares = phase === 'timed' ? markSquares(session.marks) : dots(session.done, session.count);
   const time = phase === 'timed' && session.lastTime !== null ? `<p class="last">Last one: <b>${session.lastTime.toFixed(1)} s</b></p>` : '';
   const ask = phase === 'alone' && !session.showing ? '<button class="link" id="coachMe">Show me this one</button>' : '';
-  notes.innerHTML = `<h1>${s.name}</h1><p>${s.tip}</p><div class="phase"><h2>${phaseName(session)}</h2><p>${line}</p>${squares}${time}<p class="bad">${note === null ? '' : esc(note)}</p>${ask}</div>`;
+  notes.innerHTML = `<h1>${s.name}</h1><p>${s.tip}</p><div class="phase"><h2>${phaseName(session)}</h2><p>${line}</p>${steps}${squares}${time}<p class="bad">${note === null ? '' : esc(note)}</p>${ask}</div>`;
 }
 const phaseName = (s: Session): string => (s.phase === 'timed' ? 'Against the clock' : s.showing ? 'Coached' : 'On your own');
 const MARKS: Record<Mark, string> = { good: 'in time', slow: 'too slow', miss: 'missed' };
 const markSquares = (marks: Mark[]): string => `<div class="dots marks" role="img" aria-label="${marks.map(m => MARKS[m]).join(', ')}">${Array.from({ length: WINDOW }, (_, i) => `<i class="${marks[i] ?? (i === marks.length ? 'now' : '')}"></i>`).join('')}</div>`;
+function markSteps(): void { const done = beat === 'go' ? session?.game.presses ?? 0 : 0; notes.querySelectorAll('.steps li').forEach((li, i) => { li.classList.toggle('done', i < done); }); }
 function veilHtml(): string {
   if (paused) return '<strong>Paused</strong><span>Press any key to go on</span>';
   if (beat === 'ready' && run) return `<strong>${twist > 0 ? `${String(twist)} T-spin double${twist > 1 ? 's' : ''}` : TESTS[run.test].name}</strong><span>${twist > 0 ? 'Land them while you clear 40 lines' : TESTS[run.test].line}</span><span class="press">Press any key</span>`;
   if (beat === 'wait') return note !== null && session?.phase === 'timed' ? `<strong>Missed</strong><span>${esc(note)}</span>` : `<strong>${screen === 'practice' && session ? phaseName(session) : 'Ready'}</strong>`;
-  if (beat === 'result' && screen === 'practice' && result) { const up = sinceRun >= SETS_PER_RUN ? '40 lines' : SKILLS[queue[turn % queue.length] ?? result.id].name; return `${result.grade === null ? '<strong>Not yet</strong>' : `<strong class="grade g${result.grade}">${result.grade}</strong>`}<span>Next: ${up}</span>`; }
+  if (beat === 'result' && screen === 'practice' && result) { const up = SKILLS[upNext].name; return `${result.grade === null ? '<strong>Not yet</strong>' : `<strong class="grade g${result.grade}">${result.grade}</strong>`}<span>Next: ${up}</span>`; }
   return '';
 }
 function showVeil(): void { const h = veilHtml(); veil.hidden = h === ''; veil.innerHTML = h; }
@@ -191,7 +191,7 @@ function frame(now: number): void {
   last = now;
   if (!paused && !dialog.open && beatMs > 0) { beatMs -= ms; if (beatMs <= 0) { if (beat === 'wait') setBeat('go'); else if (beat === 'result') onwards(); } }
   if (live()) { input.tick(ms); if (screen === 'practice') session?.tick(ms); else run?.tick(ms); }
-  if (screen === 'practice') session?.idle(3);
+  if (screen === 'practice') { session?.idle(3); markSteps(); }
   const clock = document.getElementById('clock');
   if (clock && run) clock.textContent = run.test !== 'dig' ? seconds(run.ms) : `${String(Math.ceil((MINUTE - run.ms) / 1000))} s left`;
   nudge = nudge < 0.2 ? 0 : nudge * 0.8;
@@ -200,7 +200,7 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 
-function chooseGoal(g: Goal): void { profile.goal = g; profile.ticked = GOALS[g].first.filter(id => profile.grades[id] !== 'A').slice(0, 2); home(); }
+function chooseGoal(g: Goal): void { profile.goal = g; save(); home(); }
 function drawSettings(): void { dialog.innerHTML = settingsPage(settings, rebinding, sync.account); }
 function openSettings(): void {
   input.release(); rebinding = null;
@@ -211,7 +211,7 @@ function saveMine(): void { settings.mine = setupOf(settings); apply(); drawSett
 function useSetup(from: Setup | null): void { if (from) { Object.assign(settings, setupOf(from)); apply(); drawSettings(); } }
 function toggleFold(): void { folded = !folded; playArea.classList.toggle('folded', folded); fold.setAttribute('aria-label', folded ? 'Show notes' : 'Fold notes away'); layout(); }
 const CLICKS: Record<string, () => void> = {
-  back: () => { if (!onboarding && screen !== 'tree') home(); }, run40: () => { startRun('forty'); }, practise, changeGoal: () => { go('goals'); }, onwards, skipTests: () => { intro.close(); go('goals'); }, startTests: () => { intro.close(); onwards(); }, introSettings: openSettings,
+  back: () => { if (!onboarding && screen !== 'tree') home(); }, run40: () => { startRun('forty'); }, trainMe: () => { start({ kind: 'auto' }); }, mix: () => { mixing = !mixing; render(); }, playMix: () => { if (profile.ticked.length > 0) start({ kind: 'set', ids: [...profile.ticked] }); }, changeGoal: () => { go('goals'); }, onwards, skipTests: () => { intro.close(); go('goals'); }, startTests: () => { intro.close(); onwards(); }, introSettings: openSettings,
   fold: toggleFold, settingsBtn: openSettings, closeSettings: () => { dialog.close(); }, saveMine, coachMe: () => { session?.help(); note = null; input.release(); showNotes(); }, useMine: () => { useSetup(settings.mine); }, useZyros: () => { useSetup(ZYROS); },
   themeBtn: () => { settings.theme = isDark() ? 'light' : 'dark'; apply(); },
 };
@@ -220,7 +220,8 @@ document.addEventListener('click', e => {
   if (!b) { if (e.target instanceof Element && veil.contains(e.target)) wake(); return; }
   const { goal, tick, twist: doubles, key } = b.dataset;
   if (isGoal(goal)) chooseGoal(goal);
-  else if (isId(tick)) { profile.ticked = profile.ticked.includes(tick) ? profile.ticked.filter(t => t !== tick) : [...profile.ticked, tick]; save(); render(); document.querySelector<HTMLElement>(`.${b.className.split(' ')[0] ?? ''}[data-tick="${tick}"]`)?.focus(); }
+  else if (isId(tick) && !mixing) start({ kind: 'set', ids: [tick] });
+  else if (isId(tick)) { profile.ticked = profile.ticked.includes(tick) ? profile.ticked.filter(t => t !== tick) : [...profile.ticked, tick]; save(); render(); document.querySelector<HTMLElement>(`[data-tick="${tick}"]`)?.focus(); }
   else if (doubles !== undefined) startRun('forty', Number(doubles));
   else if (isBind(key)) { rebinding = key; drawSettings(); }
   else CLICKS[b.id]?.();

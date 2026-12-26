@@ -4,6 +4,7 @@ import { Feeder } from './puzzles';
 import type { Puzzle, Rnd } from './puzzles';
 import { SKILLS, letter } from './tree';
 import type { Id, Letter } from './tree';
+import type { Key } from '../engine/solver';
 
 export type Phase = 'coached' | 'alone' | 'timed';
 export type Mark = 'good' | 'slow' | 'miss';
@@ -22,12 +23,13 @@ export class Session {
   private readonly shown: number; private readonly feed: Feeder; private readonly on: SessionEvents;
   constructor(id: Id, seenBefore: boolean, on: SessionEvents, rnd: Rnd = Math.random, grade: Letter = 'D') {
     this.id = id; this.on = on; this.feed = new Feeder(SKILLS[id].make, rnd);
-    this.target = NEXT[grade]; this.limit = SKILLS[id].par[PLACE[this.target]]; this.shown = seenBefore ? 1 : 3;
+    this.target = NEXT[grade]; this.limit = SKILLS[id].par[PLACE[this.target]]; this.shown = seenBefore ? 2 : 5;
     this.fresh();
   }
   get count(): number { return this.phase === 'coached' ? this.shown : STREAK; }
   get marks(): Mark[] { return this.recent.map(t => (!t.clean ? 'miss' : t.seconds <= this.limit ? 'good' : 'slow')); }
   get guide(): Piece | null { return this.showing || this.puzzle.alwaysShow === true ? this.puzzle.answer[this.turn] ?? null : null; }
+  get keys(): Key[] | null { return this.showing ? this.puzzle.keys?.[this.turn] ?? null : null; }
   idle(ms: number): void { this.feed.work(ms); }
   tick(ms: number): void { this.game.tick(ms); this.spent += ms; }
   help(): void { if (this.phase === 'alone' && !this.over) { this.coach(); this.reset(); } }

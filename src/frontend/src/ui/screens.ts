@@ -1,4 +1,6 @@
-import type { Profile, RunLog } from '../train/profile';
+import type { Key } from '../engine/solver';
+import { ALL_IDS } from '../train/profile';
+import type { Profile } from '../train/profile';
 import { BRANCHES, GOALS, GOAL_LIST, SKILLS, TWISTS } from '../train/tree';
 import type { Id } from '../train/tree';
 import type { Account } from '../sync/sync';
@@ -16,42 +18,47 @@ function picture(rows: string[]): string {
   const cells = rows.flatMap((r, y) => r.split('').map((c, x) => (c === '.' ? '' : `<rect x="${String(x * 10)}" y="${String(y * 10)}" width="9.4" height="9.4" style="fill:var(--${c === '#' ? 'stone' : c})"/>`)));
   return `<svg class="pic" viewBox="0 0 100 ${String(rows.length * 10)}" style="aspect-ratio:${String(10 / rows.length)}" aria-hidden="true">${cells.join('')}</svg>`;
 }
-function reason(p: Profile, id: Id, run: RunLog | undefined): string {
-  if (run) {
-    if (id === 'plan' && run.pauses > 0) return `You paused on ${plural(run.pauses, 'piece')}`;
-    if (id === 'keys' && run.extra > 0) return `${plural(run.extra, 'piece')} took extra presses`;
-    if (id === 'gaps' && run.gaps > 0) return `You covered a gap ${run.gaps === 1 ? 'once' : `${String(run.gaps)} times`}`;
-  }
-  const best = p.best[id];
-  return best === undefined ? SKILLS[id].why : `Your best is ${best.toFixed(1)} s a puzzle`;
+const NAMES: Record<Key, [act: string, bind: Bind]> = { left: ['Tap', 'left'], right: ['Tap', 'right'], holdLeft: ['Hold', 'left'], holdRight: ['Hold', 'right'], cw: ['Tap', 'cw'], ccw: ['Tap', 'ccw'], soft: ['Hold', 'soft'], down: ['Tap', 'soft'] };
+const SIGNS: Partial<Record<Bind, string>> = { left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', cw: 'M19 5v5h-5M19 10a8 8 0 1 0 1 5', ccw: 'M5 5v5h5M5 10a8 8 0 1 1-1 5', flip: 'M5 9a8 8 0 0 1 14 0M19 4v5h-5M19 15a8 8 0 0 1-14 0M5 20v-5h5', hard: 'M5 5l7 7 7-7M5 12l7 7 7-7' };
+export function keySteps(keys: readonly Key[], binds: Record<Bind, string>): string {
+  const steps: [string, Bind][] = [];
+  keys.forEach((k, i) => { if (k === 'cw' && keys[i - 1] === 'cw') steps[steps.length - 1] = ['Tap', 'flip']; else steps.push(NAMES[k]); });
+  steps.push(['Tap', 'hard']);
+  return `<ol class="steps">${steps.map(([act, bind]) => `<li><kbd>${esc(keyName(binds[bind]))}</kbd><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SIGNS[bind] ?? ''}"/></svg><span>${act === 'Hold' ? `Hold to the ${bind} wall` : ACTIONS[bind]}</span></li>`).join('')}</ol>`;
 }
-function bars(run: RunLog): string {
-  const usual = [...run.bars].map(b => b[0]).sort((a, b) => a - b)[Math.floor(run.bars.length / 2)] ?? 1, top = usual * 4;
-  return `<div class="bars" role="img" aria-label="Time taken by each piece">${run.bars.map(([ms, m]) => `<i class="m${String(m)}" style="height:${String(Math.max(6, Math.min(100, ms / top * 100)))}%" title="${(ms / 1000).toFixed(2)} s"></i>`).join('')}</div>
-    <p class="key">Time you took on each of your ${String(run.bars.length)} pieces<span><i class="m1"></i>Paused</span><span><i class="m2"></i>Extra presses</span></p>`;
+function aim(p: Profile, id: Id): string {
+  const { par, why } = SKILLS[id], g = p.grades[id];
+  if (g === undefined) return why;
+  if (g === 'A') return 'Keep it sharp';
+  const [next, limit] = g === 'B' ? ['an A', par[0]] : g === 'C' ? ['a B', par[1]] : ['a C', par[2]];
+  return `Solve four of five under ${String(limit)} s for ${next}`;
 }
-function headline(p: Profile): string {
-  const run = p.runs.at(-1), timed = p.runs.filter(x => x.attack === null), first = timed[0];
-  if (!run) return '<h1>Pick an exercise</h1><p class="sub">A 40-line run grades the first two branches for you.</p>';
-  const lost = Math.round(run.paused / 1000), best = Math.min(...timed.map(r => r.ms)), won = first === undefined ? 0 : first.ms - best;
-  const history = timed.length < 2 ? '' : `<p class="sub">Best ${seconds(best)}${won >= 100 ? `, ${seconds(won)} s faster than your first` : ''}. ${plural(timed.length, 'run')} so far.</p>`;
-  if (run.attack !== null) return `<h1>${String(run.attack)} attack in 40 lines</h1><p class="sub">It took ${seconds(run.ms)} seconds. Run 40 lines to go for time.</p>`;
-  return `<h1>${seconds(run.ms)} seconds${lost > 0 ? `, and ${String(lost)} of them ${lost === 1 ? 'was a pause' : 'were pauses'}` : ''}</h1>${history}`;
+function gains(p: Profile): string {
+  const won = ALL_IDS.flatMap(id => { const a = p.first[id], b = p.best[id]; return a !== undefined && b !== undefined && a - b >= 0.1 ? [{ id, a, b }] : []; }).sort((x, y) => x.b / x.a - y.b / y.a).slice(0, 2);
+  return won.map(({ id, a, b }) => `<li>${SKILLS[id].name}: ${a.toFixed(1)} s, now <b>${b.toFixed(1)} s</b></li>`).join('');
 }
-export function tree(p: Profile, offered: Id[]): string {
-  const run = p.runs.at(-1);
+function climb(p: Profile): string {
+  const first = p.climb[0], last = p.climb.at(-1), faster = gains(p);
+  if (!first || !last) return '';
+  const up = last[1] - first[1], wide = Math.max(1, last[0] - first[0]), high = Math.max(4, up + 1);
+  const x = (n: number): string => ((n - first[0]) / wide * 292 + 4).toFixed(1), y = (n: number): string => (78 - (n - first[1]) / high * 70).toFixed(1);
+  let line = `M${x(first[0])} ${y(first[1])}`;
+  for (const [sets, n] of p.climb.slice(1)) line += `H${x(sets)}V${y(n)}`;
+  const chart = last[0] > first[0] ? `<svg class="line" viewBox="0 0 304 84" role="img" aria-label="Grades gained over ${plural(last[0] - first[0], 'set')}"><path d="M4 80H300"/><path class="up" d="${line}"/><circle cx="${x(last[0])}" cy="${y(last[1])}" r="5"/></svg>` : '';
+  return `<div class="climb"><h2>${up > 0 ? `Up ${plural(up, 'grade')} since you started` : 'Your progress starts here'}</h2>${chart}${faster === '' ? '' : `<ul>${faster}</ul>`}</div>`;
+}
+export function tree(p: Profile, up: Id, mixing: boolean): string {
   const node = (id: Id): string => {
-    const g = p.grades[id], on = p.ticked.includes(id);
-    return `<button class="node${on ? ' on' : ''}" data-tick="${id}" aria-pressed="${String(on)}"><b class="g${g ?? ''}">${g ?? ''}</b><span>${SKILLS[id].name}</span></button>`;
+    const g = p.grades[id], on = mixing && p.ticked.includes(id);
+    return `<button class="node${on ? ' on' : ''}${!mixing && id === up ? ' up' : ''}" data-tick="${id}"${mixing ? ` aria-pressed="${String(on)}"` : ''}><b class="g${g ?? ''}">${g ?? ''}</b><span>${SKILLS[id].name}</span></button>`;
   };
-  const twists = `<div class="col"><h3>In 40 lines</h3>${TWISTS.map(n => `<button class="node" data-twist="${String(n)}"><b class="${p.twists.includes(n) ? 'gA' : ''}">${p.twists.includes(n) ? tick : ''}</b><span>${plural(n, 'double')}</span></button>`).join('')}</div>`;
+  const twists = `<div class="col"><h3>In 40 lines</h3>${TWISTS.map(n => `<button class="node" data-twist="${String(n)}"${mixing ? ' disabled' : ''}><b class="${p.twists.includes(n) ? 'gA' : ''}">${p.twists.includes(n) ? tick : ''}</b><span>${plural(n, 'double')}</span></button>`).join('')}</div>`;
   const branches = BRANCHES.map(b => `<section class="branch" style="--span:${String(b.columns.length + (b.goal === 'tspins' ? 1 : 0))}">${picture(b.picture)}<h2>${b.name}</h2>
     <div class="cols${b.columns.length > 1 ? ' many' : ''}">${b.columns.map(c => `<div class="col">${c.name === null ? '' : `<h3>${c.name}</h3>`}${c.ids.map(node).join('')}</div>`).join('')}${b.goal === 'tspins' ? twists : ''}</div></section>`).join('');
-  const shown = [...new Set([...p.ticked, ...offered])].slice(0, 5), n = p.ticked.length;
-  const next = shown.map(id => { const on = p.ticked.includes(id); return `<button class="pick" data-tick="${id}" aria-pressed="${String(on)}"><b>${on ? tick : ''}</b><span><strong>${SKILLS[id].name}</strong>${reason(p, id, run)}</span></button>`; }).join('');
-  return `<div id="tree"><div class="top"><div>${headline(p)}</div><button class="link" id="run40">Run 40 lines</button></div>${run ? bars(run) : ''}
-    <div class="below"><div class="branches">${branches}</div>
-    <aside><h2>Work on next</h2>${next}<button class="go" id="practise"${n === 0 ? ' disabled' : ''}>${n === 0 ? 'Tick an exercise' : n === 1 ? 'Practise this' : n === 2 ? 'Practise these two' : `Practise these ${String(n)}`}</button><button class="link" id="changeGoal">${p.goal === null ? 'Set a goal' : `Goal: ${GOALS[p.goal].name}`}</button></aside></div></div>`;
+  const n = p.ticked.length, any = Object.keys(p.grades).length > 0;
+  const lead = mixing ? `<h1>Choose your mix</h1><p class="sub">Click the exercises you want to shuffle between.</p><div class="row"><button class="go" id="playMix"${n === 0 ? ' disabled' : ''}>${n === 0 ? 'Nothing chosen yet' : `Practise ${n === 1 ? 'this one' : `these ${String(n)}`}`}</button><button class="link" id="mix">Cancel</button></div>`
+    : `<h1>${any ? 'Next' : 'Start with'}: ${SKILLS[up].name}</h1><p class="sub">${aim(p, up)}</p><div class="row"><button class="go" id="trainMe">Train me</button><button class="link" id="mix">Choose a mix</button><button class="link" id="changeGoal">${p.goal === null ? 'Set a goal' : `Goal: ${GOALS[p.goal].name}`}</button><button class="link" id="run40">Run 40 lines</button></div>`;
+  return `<div id="tree"><div class="top"><div class="lead">${lead}</div>${climb(p)}</div><div class="branches">${branches}</div></div>`;
 }
 export const goals = (p: Profile): string => `<div id="goals"><h1>Pick a goal</h1>${GOAL_LIST.map(g => {
   const b = BRANCHES.find(x => x.goal === g && (g !== 'speed' || x.name === 'Stacking'));

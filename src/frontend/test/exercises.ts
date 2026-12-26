@@ -16,7 +16,7 @@ export function canBePassed(ids: Id[]): void {
       if (s.puzzle !== puzzle) { puzzle = s.puzzle; turn = 0; }
       const goal = cellsOf(must(puzzle.answer[turn++])).map(String).sort().join(), g = s.game;
       const ways = reachable(g.board, must(g.cur).t).filter(w => cellsOf(w.p).map(String).sort().join() === goal);
-      play(g, puzzle.keys ?? must(ways.find(w => w.spin === 'full') ?? ways[0]).path.map(k => k[0]));
+      play(g, puzzle.keys?.[turn - 1] ?? must(ways.find(w => w.spin === 'full') ?? ways[0]).path.map(k => k[0]));
     }
     assert.deepEqual(missed, []);
     assert.strictEqual(must(results[0]).grade, 'A');

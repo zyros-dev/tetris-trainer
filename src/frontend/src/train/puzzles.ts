@@ -8,7 +8,7 @@ export type Verdict = 'more' | 'done' | { miss: string };
 export interface Puzzle {
   board: Board; queue: Type[];
   answer: Piece[];
-  alwaysShow?: boolean; keys?: Key[];
+  alwaysShow?: boolean; keys?: Key[][];
   judge: (info: LockInfo, g: Game, turn: number) => Verdict;
 }
 const miss = (why: string): Verdict => ({ miss: why });
@@ -136,16 +136,42 @@ export const tucks = (rnd: Rnd): Puzzle | null => {
   return { board: b, queue: [t], answer: [found.p], judge: (_, g) => (holes(g.board) === 0 ? 'done' : miss('Lower it, then slide it under')) };
 };
 
-export function fewestPresses(rnd: Rnd): Puzzle | null {
-  const t = pick(TYPES, rnd), route = pick([...finesse(t).values()].filter(r => r.keys.length > 0), rnd), print = footprint(route.p);
+const turns = (k: Key): boolean => k === 'cw' || k === 'ccw';
+export type Kind = 'slide' | 'turn' | 'bounce' | 'any';
+export function kindOf(keys: readonly Key[]): Exclude<Kind, 'any'> {
+  const held = keys.findIndex(k => k === 'holdLeft' || k === 'holdRight');
+  if (held >= 0 && keys[held + 1] === (keys[held] === 'holdLeft' ? 'right' : 'left')) return 'bounce';
+  return keys.some(turns) ? 'turn' : 'slide';
+}
+function pressed(info: LockInfo, goal: Piece, keys: readonly Key[]): Verdict {
+  const extra = info.presses - keys.length;
+  if (footprint(info.piece) !== footprint(goal)) return miss('Aim for the outline');
+  return extra > 0 ? miss(`${String(extra)} extra press${extra > 1 ? 'es' : ''}`) : 'more';
+}
+export const presses = (types: readonly Type[], kind: Kind, count: number) => (rnd: Rnd): Puzzle | null => {
+  const routes = types.flatMap(t => [...finesse(t).values()]).filter(r => r.keys.length > 0 && (kind === 'any' || kindOf(r.keys) === kind));
+  const chosen = shuffle(routes, rnd).slice(0, count), answer = chosen.map(r => drop(emptyBoard(), r.p));
   return {
-    board: emptyBoard(), queue: [t], answer: [drop(emptyBoard(), route.p)], alwaysShow: true, keys: route.keys,
-    judge: info => {
-      const extra = info.presses - route.keys.length;
-      return footprint(info.piece) !== print ? miss('Aim for the outline') : extra > 0 ? miss(`${String(extra)} extra press${extra > 1 ? 'es' : ''}`) : 'done';
+    board: emptyBoard(), queue: chosen.map(r => r.p.t), answer, alwaysShow: true, keys: chosen.map(r => r.keys),
+    judge: (info, g, turn) => {
+      const goal = answer[turn], v = goal ? pressed(info, goal, chosen[turn]?.keys ?? []) : 'more';
+      g.board = emptyBoard();
+      return v === 'more' && turn === answer.length - 1 ? 'done' : v;
     },
   };
-}
+};
+export const pressStack = (count: number) => (rnd: Rnd): Puzzle | null => {
+  const p = stacking(count, false)(rnd);
+  if (!p) return null;
+  const keys = p.answer.map(a => finesse(a.t).get(footprint(a))?.keys ?? []);
+  return {
+    ...p, keys, alwaysShow: true,
+    judge: (info, _, turn) => {
+      const goal = p.answer[turn], v = goal ? pressed(info, goal, keys[turn] ?? []) : 'more';
+      return v === 'more' && turn === count - 1 ? 'done' : v;
+    },
+  };
+};
 export const stacking = (count: number, tricky: boolean) => (rnd: Rnd): Puzzle | null => {
   const b = emptyBoard(), well = rnd() < 0.8 ? W - 1 : 0;
   let h = int(rnd, 2, 4);

@@ -58,7 +58,7 @@ test('suggestions follow the goal and never skip a step', () => {
   assert.ok(!suggest({ slot: 'A' }, 'tspins').includes('slot'));
 });
 test('saved progress survives a round trip and junk', () => {
-  const p = { ...newProfile(), goal: 'tspins' as const, grades: { slot: 'B' as const }, best: { slot: 2.5 }, at: 5 };
+  const p = { ...newProfile(), goal: 'tspins' as const, grades: { slot: 'B' as const }, best: { slot: 2.5 }, first: { slot: 3 }, climb: [[1, 2]] as [number, number][], at: 5 };
   assert.deepEqual(parseProfile(JSON.parse(JSON.stringify(p))), p);
   assert.deepEqual(parseProfile({ v: 2, grades: { nope: 'A', slot: 'Z' }, runs: 'x', ticked: [3] }), newProfile());
   assert.deepEqual(reconcile(p, p), p);
