@@ -34,7 +34,6 @@ trap 'exit 143' TERM INT
 while :; do
 	[ -n "$(find data/players.jsonl -mmin -360 2>/dev/null)" ] || keep -deep collect
 	keep -each "$each" matches
-	keep -each "$each" replays
 	each=$((each + 200))
 	echo "$(date -u +%T) moving on to $each for each rank"
 done
