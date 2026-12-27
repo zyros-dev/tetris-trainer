@@ -10,7 +10,7 @@ import type { Key } from '../engine/solver';
 
 export type Phase = 'coached' | 'alone' | 'timed';
 export type Mark = 'good' | 'slow' | 'miss';
-export const NEED = 4, WINDOW = 5, STREAK = 5, QUICK = 3, MOST_BOARDS = 14;
+export const NEED = 4, WINDOW = 5, STREAK = 5, ATTEMPTS = 2, PATIENCE = 8, MOST_BOARDS = 14;
 export interface SessionEvents { solved: (info: LockInfo) => void; missed: (why: string) => void; rewound: (r: Review) => void; placed: (info: LockInfo) => void; phase: () => void; finished: (r: Result) => void }
 export interface Result { id: Id; target: Letter; limit: number; seconds: number | null; grade: Letter | null }
 interface Try { seconds: number; clean: boolean }
@@ -19,8 +19,8 @@ export class Session {
   readonly id: Id; readonly target: Letter; readonly limit: number;
   phase: Phase = 'coached'; done = 0; showing = false; over = false;
   game!: Game; puzzle!: Puzzle; lastTime: number | null = null;
-  private past: Snapshot[] = []; private played: Piece[] = []; private lost: number | null = null;
-  private turn = 0; private tries = 0; private spent = 0; private quick = 0; private boards = 0; private recent: Try[] = [];
+  private past: Snapshot[] = []; private played: Piece[] = []; private back: { from: Snapshot; turn: number } | null = null; private attempts: { past: Snapshot[]; played: Piece[] }[] = [];
+  private turn = 0; private tries = 0; private spent = 0; private boards = 0; private recent: Try[] = [];
   private readonly shown: number; private readonly feed: Feeder; private readonly on: SessionEvents;
   constructor(id: Id, seenBefore: boolean, on: SessionEvents, rnd: Rnd = Math.random, grade: Letter = 'D') {
     this.id = id; this.on = on; this.feed = new Feeder(SKILLS[id].make, rnd);
@@ -29,6 +29,7 @@ export class Session {
     this.fresh();
     if (this.rewinds && this.phase === 'coached') { this.phase = 'alone'; this.showing = false; this.reset(); }
   }
+  get misses(): number { return this.tries; }
   get rewinds(): boolean { return this.puzzle.pieces !== undefined; }
   get count(): number { return this.phase === 'coached' ? this.shown : STREAK; }
   get marks(): Mark[] { return this.recent.map(t => (!t.clean ? 'miss' : t.seconds <= this.limit ? 'good' : 'slow')); }
@@ -37,56 +38,67 @@ export class Session {
   get keys(): Key[] | null { return this.showing ? this.puzzle.keys?.[this.turn] ?? null : null; }
   idle(ms: number): void { this.feed.work(ms); }
   tick(ms: number): void { this.game.tick(ms); this.spent += ms; }
-  help(): void { if (this.phase === 'alone' && !this.over && !this.rewinds) { this.coach(); this.reset(); } }
+  help(): void {
+    if (this.phase !== 'alone' || this.over) return;
+    if (!this.rewinds) { this.coach(); this.reset(); return; }
+    const r = this.lastMistake();
+    if (r) { this.tries = Math.max(this.tries, ATTEMPTS); this.done = 0; this.on.rewound(r); }
+  }
+  retry(): void { if (this.phase === 'alone' && !this.showing && this.game.pieces > 0) this.fail(); this.reset(); }
 
-  private coach(): void { this.showing = true; this.done = this.quick = 0; }
-  private fresh(): void { this.puzzle = this.feed.take(); this.tries = 0; this.spent = 0; this.showing = this.phase === 'coached'; this.reset(); }
+  private coach(): void { this.showing = true; this.done = 0; }
+  private fail(): void {
+    this.tries++;
+    if (this.phase !== 'alone') return;
+    if (this.tries >= ATTEMPTS) this.done = 0;
+    if (this.rewinds) this.attempts.push({ past: [...this.past, this.game.save()].slice(0, this.played.length + 1), played: this.played });
+  }
+  private fresh(): void { this.puzzle = this.feed.take(); this.tries = 0; this.attempts = []; this.spent = 0; this.showing = this.phase === 'coached'; this.reset(); }
   reset(): void {
     this.turn = 0;
-    this.game = new Game({ board: this.puzzle.board, queue: this.puzzle.queue, gravity: 0, canHold: this.holds, onLock: i => { this.judge(i); }, onTopOut: () => { if (!this.reviewing) this.miss('The stack reached the top'); } });
-    this.past = [this.game.save()]; this.played = []; this.lost = null;
+    this.game = new Game({ board: this.puzzle.board, queue: this.puzzle.queue, gravity: 0, canHold: this.holds, onLock: i => { this.judge(i); }, onTopOut: () => { this.miss('The stack reached the top'); } });
+    this.past = [this.game.save()]; this.played = []; this.back = null;
   }
-  private get reviewing(): boolean { return this.rewinds && this.phase === 'alone'; }
   rewind(): void {
-    const to = this.lost, from = to === null ? undefined : this.past[to];
-    if (to === null || !from) return;
-    this.game.load(from); this.turn = to; this.lost = null;
-    this.past = this.past.slice(0, to + 1); this.played = this.played.slice(0, to);
+    const b = this.back;
+    if (!b) return;
+    this.game.load(b.from); this.turn = b.turn; this.back = null;
+    this.past = this.past.slice(0, b.turn + 1); this.played = this.played.slice(0, b.turn);
   }
-  private follow(info: LockInfo): boolean {
-    const limit = this.puzzle.pieces ?? 0, now = this.game.save();
-    this.played.push(info.piece);
-    if (this.lost === null && (this.game.over || !digPlan(now, limit - this.turn - 1))) this.lost = this.turn;
-    if (!this.game.over && this.turn < limit - 1 && (this.lost === null || this.turn - this.lost < FOLLOW)) { this.past.push(now); this.turn++; this.on.placed(info); return true; }
-    const r = this.lost === null ? null : review(this.past, this.played, this.game.board, this.lost, limit);
-    if (!r) return false;
-    this.tries++; this.on.rewound(r);
-    return true;
+  private lastMistake(): Review | null {
+    const limit = this.puzzle.pieces ?? 0;
+    for (const { past, played } of this.attempts.toReversed()) {
+      const lost = past.findIndex((now, i) => i > 0 && !digPlan(now, limit - i)) - 1, from = past[lost];
+      if (!from) continue;
+      const stop = Math.min(past.length - 1, lost + 1 + FOLLOW), end = past[stop];
+      const r = end ? review(past.slice(0, stop), played, end.board, lost, limit) : null;
+      if (r) { this.past = past; this.played = played; this.back = { from, turn: lost }; return r; }
+    }
+    return null;
   }
   private miss(why: string): void {
     if (this.over) return;
     if (this.phase === 'timed') { this.record(false); this.on.missed(why); this.after(); return; }
-    this.tries++;
-    if (this.phase === 'alone' && this.tries >= 2 && !this.rewinds) this.coach();
+    this.fail();
     this.on.missed(why);
     this.reset();
   }
   private judge(info: LockInfo): void {
     if (this.over) return;
+    this.played.push(info.piece);
     const guide = this.guide, onGuide = guide === null || cellsOf(guide).map(String).sort().join() === info.cells.map(String).sort().join();
     const v = !onGuide && this.puzzle.alwaysShow !== true ? { miss: 'Follow the outline' } : this.puzzle.judge(info, this.game, this.turn);
-    if (v !== 'done' && this.reviewing && this.follow(info)) return;
-    if (v === 'more') { this.turn++; this.on.placed(info); return; }
+    if (v === 'more') { this.turn++; if (this.rewinds) this.past.push(this.game.save()); this.on.placed(info); return; }
     if (v !== 'done') { this.miss(v.miss); return; }
     this.lastTime = this.spent / 1000;
     if (this.phase === 'timed') { this.record(true); this.on.solved(info); this.after(); return; }
     if (this.phase === 'coached') this.done++;
-    else if (!this.showing && !(this.rewinds && this.tries > 0)) { this.done++; this.quick = this.tries === 0 && this.lastTime <= SKILLS[this.id].par[1] ? this.quick + 1 : 0; }
+    else if (!this.showing && this.tries < ATTEMPTS) this.done++;
     this.on.solved(info);
-    if (this.phase === 'coached' ? this.done >= this.shown : this.done >= STREAK || this.quick >= QUICK) this.enter(this.phase === 'coached' ? 'alone' : 'timed');
+    if (this.phase === 'coached' ? this.done >= this.shown : this.done >= STREAK) this.enter(this.phase === 'coached' ? 'alone' : 'timed');
     else this.fresh();
   }
-  private enter(phase: Phase): void { this.phase = phase; this.done = this.quick = 0; this.recent = []; this.lastTime = null; this.fresh(); this.on.phase(); }
+  private enter(phase: Phase): void { this.phase = phase; this.done = 0; this.recent = []; this.lastTime = null; this.fresh(); this.on.phase(); }
   private record(clean: boolean): void { this.boards++; this.recent = [...this.recent, { seconds: this.spent / 1000, clean }].slice(-WINDOW); }
   private after(): void {
     const best = this.recent.filter(t => t.clean).map(t => t.seconds).sort((a, b) => a - b).slice(0, NEED), worst = best[NEED - 1];

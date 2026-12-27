@@ -9,7 +9,7 @@ import { bottom, nextHole } from '../train/rewind';
 import type { Review } from '../train/rewind';
 import { MINUTE, OPENING, Run, TESTS } from '../train/run';
 import type { Test } from '../train/run';
-import { NEED, STREAK, Session, WINDOW } from '../train/session';
+import { ATTEMPTS, NEED, PATIENCE, STREAK, Session, WINDOW } from '../train/session';
 import type { Mark, Result } from '../train/session';
 import { DARES, SKILLS, earned, isDare, isGoal, isId, pass, raise, rank, suggest, towards } from '../train/tree';
 import type { Dare, Goal, Id, Letter } from '../train/tree';
@@ -42,6 +42,7 @@ let session: Session | null = null, run: Run | null = null, dare: { kind: Dare; 
 type Plan = { kind: 'auto' } | { kind: 'set'; ids: Id[] };
 let plan: Plan = { kind: 'auto' }, turn = 0, upNext: Id = 'gaps', played: Id[] = [], mixing = false, had: Letter | undefined, note: string | null = null, result: Result | null = null, before: number | undefined;
 let looking: Review | null = null, lookMs = 0;
+let solvedNow = 0;
 let flash: Flash[] = [], nudge = 0, rebinding: Bind | null = null;
 
 const settings = loadSettings();
@@ -139,6 +140,8 @@ function afterRun(): void {
     if (following === undefined) go('goals'); else startRun(following);
   } else home();
 }
+function askCoach(): void { note = null; input.release(); session?.help(); showNotes(); }
+function stay(): void { if (!result) return; plan = { kind: 'set', ids: [result.id] }; turn = 0; upNext = following(); nextSet(); }
 function onwards(): void {
   if (beat === 'ready') { setBeat('wait', 900); showNotes(); }
   else if (beat === 'result') { if (screen === 'practice') nextSet(); else afterRun(); }
@@ -155,7 +158,9 @@ function effects(info: LockInfo): void {
 function solvedOne(): void {
   const s = session;
   if (!s) return;
+  solvedNow++;
   const run = s.phase === 'timed' ? s.marks.filter(m => m === 'good').length : s.done, m = fx.middle(), quick = s.phase === 'timed' && s.marks.at(-1) === 'good';
+  if (solvedNow % 25 === 0) { sounds.pass(); fx.party(30, CONFETTI.map(colourOf)); fx.shout(`${String(solvedNow)} boards`, 'this sitting', colourOf('O'), true); }
   sounds.hit(Math.min(8, run)); streaks = new Attack(); fx.newBoard();
   fx.shove(0, -140, 0, 0.5);
   if (s.phase === 'timed' && s.lastTime !== null) { fx.shout(`${s.lastTime.toFixed(1)} s`, quick ? 'In time' : 'Too slow', quick ? colourOf('S') : '', quick); if (quick) fx.burst(m.x, m.y, 24, CONFETTI.map(colourOf), 700, 'block'); }
@@ -187,16 +192,18 @@ function showNotes(): void {
   if (result) {
     const t = towards(session.id, profile.grades, profile.passes), left = t ? `${setBar(t.have, t.need)}<p>${String(t.have)} of ${String(t.need)} sets passed towards ${badge(t.next, '', true)}</p>` : '';
     const change = before === undefined || result.seconds === null ? '' : `<p>${result.seconds < before ? `${(before - result.seconds).toFixed(1)} s faster than your best` : `Your best is ${before.toFixed(1)} s`}</p>`;
-    notes.innerHTML = `<h1>${s.name}</h1><p>${result.seconds === null ? `A ${result.target} needs ${String(NEED)} of your last ${String(WINDOW)} under ${String(limit)} s. It comes round again later.${had === undefined ? '' : ` You keep your ${had}.`}` : `${result.seconds.toFixed(1)} seconds a puzzle`}</p>${left}${change}`;
+    notes.innerHTML = `<h1>${s.name}</h1><p>${result.seconds === null ? `A ${result.target} needs ${String(NEED)} of your last ${String(WINDOW)} under ${String(limit)} s. It comes round again later.${had === undefined ? '' : ` You keep your ${had}.`}` : `${result.seconds.toFixed(1)} seconds a puzzle`}</p>${left}${change}${plan.kind === 'auto' && upNext !== result.id ? '<button class="go" id="stay">Stay on this one</button>' : ''}`;
     return;
   }
   const line = phase === 'timed' ? `Solve ${String(NEED)} of your last ${String(WINDOW)} first try, each under ${String(limit)} s`
-    : session.showing ? (phase === 'coached' ? session.keys ? 'Press these, in this order' : 'Follow the outline and take your time' : session.keys ? 'Press these, then try the next one yourself' : 'Follow the outline, then try the next one yourself') : session.rewinds ? `Dig out ${String(STREAK)} boards without a rewind` : `Solve ${String(STREAK)} in a row without the coach`;
+    : session.showing ? (phase === 'coached' ? session.keys ? 'Press these, in this order' : 'Follow the outline and take your time' : session.keys ? 'Press these, then try the next one yourself' : 'Follow the outline, then try the next one yourself') : `${session.rewinds ? 'Dig out' : 'Solve'} ${String(STREAK)} in a row, each within ${String(ATTEMPTS)} attempts`;
   const steps = session.keys ? keySteps(session.keys, settings.keys) : '';
   const squares = phase === 'timed' ? markSquares(session.marks) : dots(session.done, session.count);
   const time = phase === 'timed' && session.lastTime !== null ? `<p class="last">Last one: <b>${session.lastTime.toFixed(1)} s</b></p>` : '';
-  const ask = phase === 'alone' && !session.showing && !session.rewinds ? '<button class="link" id="coachMe">Show me this one</button>' : '';
-  notes.innerHTML = `<h1>${s.name}</h1><p>${s.tip}</p><div class="phase"><h2>${phaseName(session)}</h2><p>${line}</p>${steps}${squares}${time}<p class="bad">${note === null ? '' : esc(note)}</p>${ask}</div>`;
+  const tally = solvedNow === 0 ? '' : `<p class="tally"><b>${String(solvedNow)}</b> ${solvedNow === 1 ? 'board' : 'boards'} solved this sitting</p>`;
+  const tried = phase !== 'alone' || session.showing || session.misses === 0 ? '' : `<p class="tried">Attempt ${String(session.misses + 1)}</p>`;
+  const ask = phase === 'alone' && !session.showing && !(session.rewinds && session.misses === 0) ? `<p class="ask${session.misses >= PATIENCE ? ' stuck' : ''}">${session.misses >= PATIENCE ? '<span>Stuck?</span> ' : ''}<button class="link" id="showMe">${session.rewinds ? 'Rewind my last mistake' : 'Show me this one'}</button></p>` : '';
+  notes.innerHTML = `<h1>${s.name}</h1><p>${s.tip}</p><div class="phase"><h2>${phaseName(session)}</h2><p>${line}</p>${steps}${squares}${time}<p class="bad">${note === null ? '' : esc(note)}</p>${tried}<div class="foot">${ask}${tally}</div></div>`;
 }
 const rewound = (r: Review): boolean => lookMs >= STEP * r.frames.length;
 function showReview(r: Review): void {
@@ -283,7 +290,7 @@ function useSetup(from: Setup | null): void { if (from) { Object.assign(settings
 function toggleFold(): void { folded = !folded; playArea.classList.toggle('folded', folded); fold.setAttribute('aria-label', folded ? 'Show notes' : 'Fold notes away'); layout(); }
 const CLICKS: Record<string, () => void> = {
   back: () => { if (!onboarding && screen !== 'tree') home(); }, again, run40: () => { startRun('forty'); }, trainMe: () => { start({ kind: 'auto' }); }, mix: () => { branch ??= branchOf(coachPick()); mixing = !mixing; page.classList.remove('arrive'); render(); }, playMix: () => { if (profile.ticked.length > 0) start({ kind: 'set', ids: [...profile.ticked] }); }, changeGoal: () => { go('goals'); }, onwards, skipTests: () => { intro.close(); go('goals'); }, startTests: () => { intro.close(); onwards(); }, introSettings: openSettings,
-  fold: toggleFold, settingsBtn: openSettings, closeSettings: () => { dialog.close(); }, saveMine, coachMe: () => { session?.help(); note = null; input.release(); showNotes(); }, useMine: () => { useSetup(settings.mine); }, useZyros: () => { useSetup(ZYROS); },
+  fold: toggleFold, settingsBtn: openSettings, closeSettings: () => { dialog.close(); }, saveMine, showMe: askCoach, stay, useMine: () => { useSetup(settings.mine); }, useZyros: () => { useSetup(ZYROS); },
   fxBtn: () => { settings.effects = fx.on ? 'light' : 'full'; apply(); if (fx.on) { const b = byId('fxBtn', HTMLElement).getBoundingClientRect(); fx.burst(b.left + 12, b.bottom, 26, CONFETTI.map(colourOf), 420, 'block'); sounds.hit(4); } },
   themeBtn: () => { settings.theme = isDark() ? 'light' : 'dark'; apply(); },
 };
@@ -324,7 +331,7 @@ dialog.addEventListener('change', e => { if (e.target instanceof HTMLInputElemen
 dialog.addEventListener('click', e => { const k = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-blocks]')?.dataset['blocks'] : undefined; if (isBlockLook(k)) { settings.blocks = k; apply(); drawSettings(); dialog.querySelector<HTMLElement>(`[data-blocks=${k}]`)?.focus(); } });
 dialog.addEventListener('cancel', e => { if (rebinding !== null) e.preventDefault(); });
 function restart(): void {
-  if (screen === 'practice') { looking = null; note = null; session?.reset(); fx.newBoard(); paused = false; if (beat === 'review') setBeat('go'); showVeil(); showNotes(); }
+  if (screen === 'practice') { looking = null; note = null; session?.retry(); fx.newBoard(); paused = false; if (beat === 'review') setBeat('go'); showVeil(); showNotes(); }
   else if (run && !run.over && beat !== 'ready') { startRun(run.test, dare); setBeat('wait', 900); showNotes(); }
 }
 const BROWSER_KEY = /^(F\d+|Tab|Shift\w+|Control\w+|Alt\w+|Meta\w+|OS\w+|ContextMenu|PrintScreen|Audio\w+|Media\w+|Browser\w+)$/;
@@ -376,8 +383,7 @@ const isDark = (): boolean => { const t = root.dataset['theme']; return t === 'd
 function recolour(): void {
   backdrop();
   root.classList.toggle('dark', isDark());
-  const label = themeBtn.querySelector('span');
-  if (label) label.textContent = isDark() ? 'Light' : 'Dark';
+  themeBtn.setAttribute('aria-checked', String(isDark()));
   readColours();
 }
 const hostTheme = root.dataset['theme'];
