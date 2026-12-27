@@ -18,13 +18,14 @@ export class Flow {
   show(stage: Stage, { rows, only, colours, inks, names }: Layers): void {
     const zoomTo = only < 0 ? 1 : Math.min(14, 90 / Math.max(1, ...rows.map(r => r[only] ?? 0))), weightsTo = colours.map((_, i) => (only < 0 || only === i ? 1 : 0));
     const from = this.values ?? rows.map(r => r.map(() => 0)), weights = this.values ? this.weights : weightsTo, zoom = this.values ? this.zoom : zoomTo;
+    const place = (): { y: number; h: number }[][] => { const base = stage.size[1] - FOOT, tall = base - 24; return (this.values ?? []).map(r => { let y = 0; return r.map((v, i) => { const h = v * (this.weights[i] ?? 0) * this.zoom / 100 * tall; y += h; return { y: base - y, h }; }); }); };
     const paint = (): void => {
-      const base = stage.size[1] - FOOT, tall = base - 24, { w, b } = columns(stage);
-      const at = (this.values ?? []).map(r => { let y = 0; return r.map((v, i) => { const h = v * (this.weights[i] ?? 0) * this.zoom / 100 * tall; y += h; return { y: base - y, h }; }); });
-      let body = '';
+      const base = stage.size[1] - FOOT, { w, b } = columns(stage), at = place();
+      let body = '', words = '';
       colours.forEach((colour, i) => {
         const weight = this.weights[i] ?? 0;
         if (weight < 0.01) return;
+        body += html`<g data-layer="${i}">`; words += html`<g data-layer="${i}">`;
         for (let k = 0; k < 7; k++) {
           const p = at[k]?.[i], q = at[k + 1]?.[i], x = k * w + (w + b) / 2, z = (k + 1) * w + (w - b) / 2, m = (x + z) / 2;
           if (p && q && p.h + q.h > 0.6) body += html`<path d="M${x} ${p.y}C${m} ${p.y} ${m} ${q.y} ${z} ${q.y}V${q.y + q.h}C${m} ${q.y + q.h} ${m} ${p.y + p.h} ${x} ${p.y + p.h}Z" fill="${colour}" opacity="${0.36 * weight}"/>`;
@@ -34,15 +35,19 @@ export class Flow {
           if (!p) return;
           const x = k * w + (w - b) / 2, inside = p.h > 21;
           body += bar(x, p.y, b, p.h, colour, 4, weight);
-          if (inside || only === i) body += html`<text class="${inside ? `${inks[i] ?? ''} on` : ''}" style="stroke:${colour}" x="${x + b / 2}" y="${inside ? p.y + p.h / 2 + 5 : p.y - 8}" text-anchor="middle" opacity="${weight}">${percent(rows[k]?.[i] ?? 0)}</text>`;
+          words += html`<text class="${inside || only !== i ? `${inks[i] ?? ''} on` : ''}${inside || only === i ? '' : ' tiny'}" style="stroke:${colour}" x="${x + b / 2}" y="${only === i && !inside ? p.y - 8 : Math.min(base - 5, p.y + p.h / 2 + 5)}" text-anchor="middle" opacity="${weight}">${percent(rows[k]?.[i] ?? 0)}</text>`;
         });
+        body += '</g>'; words += '</g>';
       });
-      stage.lanes(0, body, rows.map((r, k) => `${rankName(k)}: ${names.map((name, i) => `${name} ${percent(r[i] ?? 0)}`).join(', ')}`).join('. '));
+      stage.lanes(0, body + words, rows.map((r, k) => `${rankName(k)}: ${names.map((name, i) => `${name} ${percent(r[i] ?? 0)}`).join(', ')}`).join('. '));
     };
     stage.play(paint, t => {
       this.values = rows.map((r, k) => r.map((v, i) => mix(from[k]?.[i] ?? 0, v, glide(t, k))));
       this.weights = weightsTo.map((v, i) => mix(weights[i] ?? 0, v, glide(t, 3))); this.zoom = mix(zoom, zoomTo, glide(t, 3));
-    }, k => html`<b>${rankName(k)}</b><table>${names.map((name, i) => html`<tr><td>${swatch(colours[i] ?? '')}${name}</td><td>${percent(rows[k]?.[i] ?? 0)}</td></tr>`).reverse().join('')}</table>`);
+    }, () => '', (x, y) => {
+      const at = place(), { w } = columns(stage), along = Math.min(7, Math.max(0, x / w - 0.5)), k = Math.floor(along), t = Math.min(1, Math.max(0, (along - k - 0.31) / 0.38));
+      return colours.findIndex((_, i) => { const p = at[k]?.[i], q = at[Math.min(7, k + 1)]?.[i]; if (!p || !q) return false; const top = mix(p.y, q.y, t), high = mix(p.h, q.h, t), reach = Math.max(0, 5 - high / 2); return high > 0.5 && y >= top - reach && y <= top + high + reach; });
+    });
   }
 }
 
@@ -63,18 +68,20 @@ export class Boxes {
       const was = old?.get(key);
       from.set(key, !old ? { ...t, ys: t.ys.map(() => 0), share: t.share * 0.3, dots: 0 } : !was ? { ...t, opacity: 0, share: 0, dots: 0 } : { ...was, dots: was.out.join() === t.out.join() ? was.dots : 0 });
     }
+    const span = (m: Mark, w: number): number => Math.min(w * 0.94, 34 / Math.max(0.05, m.share));
     const paint = (): void => {
       const [all, high] = stage.size, { slim } = stage, left = slim ? 30 : 42, base = high - 54, top = 12, w = (all - left) / 8, y = (v: number): number => base - v * (base - top);
       let body = axis.ticks.map(v => html`<path d="M${left} ${y(up(v))}H${all}" stroke="var(--line)" opacity=".6"/><text class="axis" x="${left - 8}" y="${y(up(v)) + 5}" text-anchor="end">${v}</text>`).join('');
-      const marks = [...(this.now ?? new Map<string, Mark>()).values()].filter(m => m.opacity > 0.01), span = (m: Mark): number => Math.min(w * 0.94, 34 / Math.max(0.05, m.share)), x = (m: Mark): number => left + (m.k + 0.5) * w + m.x * span(m);
+      const marks = [...(this.now ?? new Map<string, Mark>()).values()].filter(m => m.opacity > 0.01), x = (m: Mark): number => left + (m.k + 0.5) * w + m.x * span(m, w);
       STYLES.forEach((_, i) => {
         const line = marks.filter(m => m.i === i).sort((a, b) => a.k - b.k);
-        if (line.length > 1) body += html`<polyline points="${line.map(m => `${String(x(m))},${String(y(m.ys[2] ?? 0))}`).join(' ')}" fill="none" stroke="${styleColour(i)}" stroke-width="2.5" opacity="${0.45 * Math.min(...line.map(m => m.opacity))}"/>`;
+        if (line.length > 1) body += html`<polyline data-layer="${i}" points="${line.map(m => `${String(x(m))},${String(y(m.ys[2] ?? 0))}`).join(' ')}" fill="none" stroke="${styleColour(i)}" stroke-width="2.5" opacity="${0.45 * Math.min(...line.map(m => m.opacity))}"/>`;
       });
       for (const m of marks) {
-        const at = x(m), half = Math.max(1.8, Math.min(13, m.share * span(m) / 2 - (slim ? 0.8 : 2))), colour = styleColour(m.i), cap = half * 0.5, d = slim ? 3 : 4, [low = 0, q1 = 0, mid = 0, q3 = 0, most = 0] = m.ys.map(y);
+        const at = x(m), half = Math.max(1.8, Math.min(13, m.share * span(m, w) / 2 - (slim ? 0.8 : 2))), colour = styleColour(m.i), cap = half * 0.5, d = slim ? 3 : 4, [low = 0, q1 = 0, mid = 0, q3 = 0, most = 0] = m.ys.map(y);
+        body += html`<g data-layer="${m.i}">`;
         if (m.out.length > 0 && m.dots > 0.01) body += html`<path d="${m.out.map(v => html`M${at - d / 2} ${y(v) - d / 2}h${d}v${d}h${-d}z`).join('')}" fill="${colour}" opacity="${0.6 * m.dots * m.opacity}"/>`;
-        body += html`<g opacity="${m.opacity}"><path d="M${at} ${low}V${most}M${at - cap} ${low}h${2 * cap}M${at - cap} ${most}h${2 * cap}" stroke="${colour}" stroke-width="${slim ? 1.5 : 2}"/>${bar(at - half, q3, 2 * half, Math.max(0, q1 - q3), colour, slim ? 1 : 2)}<rect class="median" x="${at - half}" y="${mid - 1.5}" width="${2 * half}" height="3"/></g>`;
+        body += html`<g opacity="${m.opacity}"><path d="M${at} ${low}V${most}M${at - cap} ${low}h${2 * cap}M${at - cap} ${most}h${2 * cap}" stroke="${colour}" stroke-width="${slim ? 1.5 : 2}"/>${bar(at - half, q3, 2 * half, Math.max(0, q1 - q3), colour, slim ? 1 : 2)}<rect class="median" x="${at - half}" y="${mid - 1.5}" width="${2 * half}" height="3"/></g></g>`;
       }
       stage.lanes(left, body, `${name}. ${shown.map(b => `${b.t} ${STYLES[b.i]?.name ?? ''} median ${(b.q[1] ?? 0).toFixed(2)}`).join(', ')}`, shown.length === 0 ? 'Turn on a style above to see its players.' : '');
     };
@@ -83,9 +90,12 @@ export class Boxes {
         const start = from.get(key) ?? end, e = glide(t, end.k), b = bounce(t, end.k);
         return [key, { ...end, x: mix(start.x, end.x, e), share: mix(start.share, end.share, e), ys: end.ys.map((v, j) => mix(start.ys[j] ?? 0, v, b)), opacity: mix(start.opacity, end.opacity, e), dots: mix(start.dots, end.dots, Math.max(0, e * 2 - 1)) }];
       }));
-    }, k => {
+    }, (k, layer) => {
       const rows = shown.filter(b => b.t === rankName(k));
-      return rows.length === 0 ? '' : html`<b>${rankName(k)}</b><table><tr><th></th><th>Median</th><th>Middle half</th><th>Players</th></tr>${rows.map(b => { const [q1 = 0, mid = 0, q3 = 0] = b.q; return html`<tr><td>${swatch(styleColour(b.i))}${STYLES[b.i]?.name ?? ''}</td><td>${mid.toFixed(2)}</td><td>${q1.toFixed(2)} to ${q3.toFixed(2)}</td><td>${b.n}</td></tr>`; }).join('')}</table>`;
+      return rows.length === 0 ? '' : html`<b>${rankName(k)}</b><table><tr><th></th><th>Median</th><th>Middle half</th><th>Players</th></tr>${rows.map(b => { const [q1 = 0, mid = 0, q3 = 0] = b.q; return html`<tr class="${b.i === layer ? 'this' : ''}"><td>${swatch(styleColour(b.i))}${STYLES[b.i]?.name ?? ''}</td><td>${mid.toFixed(2)}</td><td>${q1.toFixed(2)} to ${q3.toFixed(2)}</td><td>${b.n}</td></tr>`; }).join('')}</table>`;
+    }, x => {
+      const left = stage.slim ? 30 : 42, w = (stage.size[0] - left) / 8, k = Math.floor((x - left) / w), here = [...to.values()].filter(m => m.k === k && m.opacity > 0), far = (m: Mark): number => Math.abs(left + (k + 0.5) * w + m.x * span(m, w) - x);
+      return here.sort((a, b) => far(a) - far(b))[0]?.i ?? -1;
     });
   }
 }

@@ -51,7 +51,7 @@ function table(source: Source, league: boolean): string {
   return league ? `${main}<table class="numbers"><thead><tr><th>Sub-rank</th><th>Records</th>${STYLES.map(s => `<th>${s.name}</th>`).join('')}</tr></thead><tbody>${DATA.sub.map(([name = '', count = 0, ...rest]) => `<tr><th>${String(name)}</th><td>${String(count)}</td>${rest.map(v => `<td>${percent(Number(v))}</td>`).join('')}</tr>`).join('')}</tbody></table>` : main;
 }
 
-const SHELL = `<div class="stats"><nav aria-label="Topics"><h1>Statistics research</h1><div class="topics">${TOPICS.map(t => `<button data-topic="${t.id}"${t.id === 'sample' ? ' class="apart"' : ''}>${t.name}</button>`).join('')}</div></nav>
+const SHELL = `<div class="stats"><nav aria-label="Topics"><h1>Statistics research</h1><div class="topics">${[TOPICS.slice(0, 2), TOPICS.slice(2, 5), TOPICS.slice(5)].map(group => `<div>${group.map(t => `<button data-topic="${t.id}">${t.name}</button>`).join('')}</div>`).join('')}</div></nav>
 <section class="panel"><div class="subs"></div><div class="heading"><h2></h2><div class="from" role="group" aria-label="Data from">${Object.entries(FROM).map(([id, [name, what]]) => `<button data-from="${id}">${name}<small>${what}</small></button>`).join('')}</div></div><p class="say"></p><p class="only"></p><div class="key"></div><div class="plot"><div class="stage"></div><div class="side" hidden></div></div></section></div>`;
 
 export class Stats {
@@ -62,13 +62,16 @@ export class Stats {
   constructor(el: HTMLElement) {
     el.innerHTML = SHELL; this.root = this.find('.stats', el); this.stage = new Stage(this.find('.stage'));
     this.root.addEventListener('click', e => { const b = e.target instanceof Element ? e.target.closest('button') : null; if (b) this.click(b); });
+    this.root.addEventListener('pointerover', e => { if (e.target instanceof Element && !e.target.closest('.stage')) this.stage.light(this.layerOf(e.target.closest('button'))); });
+    this.stage.lighting = (layer): void => { this.root.querySelectorAll<HTMLButtonElement>('[data-style], [data-opener]').forEach(b => { b.classList.toggle('near', layer >= 0 && this.layerOf(b) === layer); }); };
     this.draw();
   }
+  private layerOf(b: HTMLButtonElement | null): number { const i = Number(b?.dataset['style'] ?? b?.dataset['opener'] ?? -1); return this.measure !== null && !this.on.includes(i) ? -1 : i; }
   close(): void { this.stop(); this.stage.close(); }
   private find(selector: string, from: HTMLElement = this.root): HTMLElement { const el = from.querySelector<HTMLElement>(selector); if (!el) throw new Error(`${selector} is missing`); return el; }
   private get measure(): MeasureId | null { const t = TOPICS.find(x => x.id === this.topic); return this.picked[this.topic] ?? t?.measures[0] ?? null; }
   private click(b: HTMLButtonElement): void {
-    const { topic, from, measure, opener, style } = b.dataset, next = TOPICS.find(t => t.id === topic);
+    const held = document.activeElement === b, { topic, from, measure, opener, style } = b.dataset, next = TOPICS.find(t => t.id === topic);
     if (next) { this.topic = next.id; this.flow = new Flow(); this.boxes = new Boxes(); this.bars = new Bars(); this.pairs = new Pairs(); }
     else if (isFrom(from)) this.want = from;
     else if (isMeasure(measure)) this.picked[this.topic] = measure;
@@ -77,8 +80,8 @@ export class Stats {
     else if (style !== undefined) { const i = Number(style); this.on = this.on.includes(i) ? this.on.filter(x => x !== i) : [...this.on, i].sort((x, y) => x - y); }
     else return;
     this.draw();
-    const name = Object.keys(b.dataset)[0] ?? '', same = this.root.querySelector<HTMLElement>(`[data-${name}="${b.dataset[name] ?? ''}"]`), row = same?.parentElement;
-    same?.focus({ preventScroll: true });
+    const name = Object.keys(b.dataset)[0] ?? '', same = this.root.querySelector<HTMLElement>(`[data-${name}="${b.dataset[name] ?? ''}"]`), row = same?.closest<HTMLElement>('.topics, .subs');
+    if (held) same?.focus({ preventScroll: true });
     if (same && row && row.scrollWidth > row.clientWidth) row.scrollTo({ left: same.offsetLeft - row.offsetLeft - (row.clientWidth - same.offsetWidth) / 2, behavior: 'smooth' });
   }
   private title(name: string, say: string, key = ''): void {
@@ -106,7 +109,9 @@ export class Stats {
   }
   private draw(): void {
     this.stop(); this.stop = nothing;
-    const { topic, stage, measure } = this, from = this.frame(measure), source = DATA.src[from];
+    const { topic, stage, measure } = this;
+    stage.pick = topic === 'styles' || topic === 'open' ? (i): void => { this.root.querySelector<HTMLButtonElement>(`[data-${topic === 'open' ? 'opener' : 'style'}="${String(i)}"]`)?.click(); } : null;
+    const from = this.frame(measure), source = DATA.src[from];
     if (measure !== null) this.drawMeasure(measure, from);
     else if (topic === 'styles') {
       const one = STYLES[this.style];

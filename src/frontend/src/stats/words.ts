@@ -36,14 +36,14 @@ export const isMeasure = (v: unknown): v is MeasureId => typeof v === 'string' &
 export const TOPICS = [
   { id: 'styles', name: 'Playstyles', measures: [] },
   { id: 'guide', name: 'What are the playstyles?', measures: [] },
+  { id: 'sample', name: 'Our sample', measures: [] },
+  { id: 'all', name: 'All numbers', measures: [] },
+  { id: 'about', name: 'About the data', measures: [] },
   { id: 'speed', name: 'Speed', measures: ['pps', 'kps', 'keys', 'faults', 'holds', 'pause'] },
   { id: 'attack', name: 'Attack', measures: ['app', 'aps', 'ts1', 'ts2', 'ts3', 'c_allspin', 'c_quad', 'early', 'b2b', 'a_surge', 'spike', 'combotop'] },
   { id: 'stack', name: 'Stacking', measures: ['holes', 'clean', 'height', 'danger', 'wellside', 'wellmid'] },
   { id: 'garbage', name: 'Garbage', measures: ['digs', 'harv', 'recv', 'dug', 'dugshare', 'length'] },
   { id: 'open', name: 'Openers', measures: [] },
-  { id: 'sample', name: 'Our sample', measures: [] },
-  { id: 'all', name: 'All numbers', measures: [] },
-  { id: 'about', name: 'About the data', measures: [] },
 ] as const satisfies readonly { id: string; name: string; measures: readonly MeasureId[] }[];
 export type Topic = (typeof TOPICS)[number];
 export const STYLES: readonly { name: string; does: string }[] = [
