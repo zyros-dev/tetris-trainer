@@ -52,7 +52,7 @@ export class Boxes {
   show(stage: Stage, id: MeasureId, boxes: Box[], on: readonly number[]): void {
     const { axis, name }: Measure = MEASURES[id];
     if (!axis) return;
-    const up = (v: number): number => (axis.log === true ? Math.log(v / 0.045) / Math.log(axis.top / 0.045) : v / axis.top), shown = boxes.filter(b => on.includes(b.i));
+    const up = (v: number): number => (axis.log === true ? Math.log(v / 0.03) / Math.log(axis.top / 0.03) : v / axis.top), shown = boxes.filter(b => on.includes(b.i));
     const old = this.now, to = new Map<string, Mark>(), from = new Map<string, Mark>();
     for (const b of boxes) {
       const same = shown.filter(z => z.t === b.t), at = same.indexOf(b), count = Math.max(1, same.length), key = b.t + String(b.i), was = old?.get(key), [low = 0, high = 0] = b.w, hidden = at < 0;
