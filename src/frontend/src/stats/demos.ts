@@ -35,8 +35,8 @@ export const DEMOS: readonly Demo[] = [
   ] },
 ];
 const FACTS: readonly { name: string; values: readonly number[] }[] = [
-  { name: 'Four-line clears', values: [1.5, 4, 1.9, 3.1, 3.8] }, { name: 'T-spin doubles', values: [0.2, 0.3, 1, 2.8, 4.6] },
-  { name: 'Longest combo', values: [3.5, 3.4, 6.2, 3.6, 3.7] }, { name: 'Longest back-to-back', values: [1, 2.1, 1.6, 3.1, 7.3] },
+  { name: 'Four-line clears', values: [1.5, 4, 1.9, 3.1, 3.8] }, { name: 'T-spin doubles', values: [0.2, 0.3, 1, 2.9, 4.6] },
+  { name: 'Longest combo', values: [3.5, 3.4, 6.1, 3.6, 3.7] }, { name: 'Longest back-to-back', values: [1, 2.1, 1.6, 3.1, 7.2] },
 ];
 const FULL = 1023;
 export function drop(rows: readonly number[], cells: readonly Spot[]): number[] {
