@@ -10,7 +10,7 @@ const nothing = (): void => undefined;
 export function canBePassed(ids: Id[]): void {
   for (const id of ids) test(`${id} can be passed with its own answers`, () => {
     const results: Result[] = [], missed: string[] = [];
-    const s = new Session(id, false, { placed: nothing, solved: nothing, phase: nothing, missed: w => { missed.push(w); }, finished: r => { results.push(r); } }, mulberry(7));
+    const s = new Session(id, false, { placed: nothing, solved: nothing, phase: nothing, rewound: nothing, missed: w => { missed.push(w); }, finished: r => { results.push(r); } }, mulberry(7));
     let turn = 0, puzzle = s.puzzle;
     for (let i = 0; i < 250 && !s.over && missed.length === 0; i++) {
       if (s.puzzle !== puzzle) { puzzle = s.puzzle; turn = 0; }

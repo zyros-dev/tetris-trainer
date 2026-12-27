@@ -1,10 +1,12 @@
 import '../style.css';
-import { drop, emptyBoard } from '../engine/game';
+import { drop, emptyBoard, place } from '../engine/game';
 import type { Game, LockInfo } from '../engine/game';
 import { Sync } from '../sync/sync';
 import { readStore, writeStore } from '../sync/storage';
 import { ALL_IDS, KEEP_RUNS, noteClimb, parseProfile } from '../train/profile';
 import type { Profile } from '../train/profile';
+import { bottom, nextHole } from '../train/rewind';
+import type { Review } from '../train/rewind';
 import { MINUTE, OPENING, Run, TESTS } from '../train/run';
 import type { Test } from '../train/run';
 import { NEED, STREAK, Session, WINDOW } from '../train/session';
@@ -33,11 +35,13 @@ const back = byId('back', HTMLButtonElement), themeBtn = byId('themeBtn', HTMLBu
 const root = document.documentElement, narrow = matchMedia('(max-width: 900px)'), touch = matchMedia('(pointer: coarse)'), darkSystem = matchMedia('(prefers-color-scheme: dark)');
 
 type Screen = 'tree' | 'goals' | 'practice' | 'run';
-type Beat = 'ready' | 'go' | 'wait' | 'result';
+type Beat = 'ready' | 'go' | 'wait' | 'result' | 'review';
+const STEP = 320, READ = 500;
 let screen: Screen = 'tree', beat: Beat = 'ready', beatMs = 0, paused = false, folded = false;
 let session: Session | null = null, run: Run | null = null, dare: { kind: Dare; n: number } | null = null, branch: string | null = null, rose = false, onboarding = false;
 type Plan = { kind: 'auto' } | { kind: 'set'; ids: Id[] };
 let plan: Plan = { kind: 'auto' }, turn = 0, upNext: Id = 'gaps', played: Id[] = [], mixing = false, had: Letter | undefined, note: string | null = null, result: Result | null = null, before: number | undefined;
+let looking: Review | null = null, lookMs = 0;
 let flash: Flash[] = [], nudge = 0, rebinding: Bind | null = null;
 
 const settings = loadSettings();
@@ -58,7 +62,7 @@ function reacted(a: Action, ok: boolean): void {
 }
 
 function go(to: Screen): void {
-  screen = to; paused = false; note = null; result = null; input.release();
+  screen = to; looking = null; paused = false; note = null; result = null; input.release();
   const playing = to === 'practice' || to === 'run';
   page.hidden = playing; playArea.hidden = !playing; root.classList.toggle('menu', !playing);
   back.textContent = to === 'tree' || onboarding ? 'Zyros Tetris Trainer' : 'Back to the tree';
@@ -85,8 +89,9 @@ function nextSet(): void {
   branch = null;
   before = profile.best[id]; had = profile.grades[id];
   session = new Session(id, before !== undefined, {
-    placed: info => { effects(info); if (session?.puzzle.keys) { flash = []; fx.clear(); showNotes(); } },
+    placed: info => { effects(info); if (note !== null) { note = null; showNotes(); } if (session?.puzzle.keys) { flash = []; fx.clear(); showNotes(); } },
     solved: info => { effects(info); solvedOne(); flash = []; note = null; fresh = true; showNotes(); fresh = false; },
+    rewound: r => { looking = r; lookMs = 0; sounds.miss(); fx.shake(); streaks = new Attack(); flash = []; note = null; setBeat('review'); showNotes(); },
     missed: why => { sounds.miss(); fx.shake(); fx.newBoard(); streaks = new Attack(); note = why; input.release(); fresh = true; showNotes(); fresh = false; if (session?.phase === 'timed') setBeat('wait', 900); },
     phase: () => { sounds.pass(); fx.party(26, CONFETTI.map(colourOf)); showNotes(); note = null; setBeat('wait', 1300); },
     finished: r => { finishSet(r); },
@@ -177,6 +182,7 @@ function showNotes(): void {
   if (screen === 'run' && run && beat === 'ready') { notes.innerHTML = ''; return; }
   if (screen === 'run' && run) { notes.innerHTML = runNotes(run); return; }
   if (screen !== 'practice' || !session) return;
+  if (looking) { showReview(looking); return; }
   const s = SKILLS[session.id], { phase, limit } = session;
   if (result) {
     const t = towards(session.id, profile.grades, profile.passes), left = t ? `${setBar(t.have, t.need)}<p>${String(t.have)} of ${String(t.need)} sets passed towards ${badge(t.next, '', true)}</p>` : '';
@@ -185,12 +191,27 @@ function showNotes(): void {
     return;
   }
   const line = phase === 'timed' ? `Solve ${String(NEED)} of your last ${String(WINDOW)} first try, each under ${String(limit)} s`
-    : session.showing ? (phase === 'coached' ? session.keys ? 'Press these, in this order' : 'Follow the outline and take your time' : session.keys ? 'Press these, then try the next one yourself' : 'Follow the outline, then try the next one yourself') : `Solve ${String(STREAK)} in a row without the coach`;
+    : session.showing ? (phase === 'coached' ? session.keys ? 'Press these, in this order' : 'Follow the outline and take your time' : session.keys ? 'Press these, then try the next one yourself' : 'Follow the outline, then try the next one yourself') : session.rewinds ? `Dig out ${String(STREAK)} boards without a rewind` : `Solve ${String(STREAK)} in a row without the coach`;
   const steps = session.keys ? keySteps(session.keys, settings.keys) : '';
   const squares = phase === 'timed' ? markSquares(session.marks) : dots(session.done, session.count);
   const time = phase === 'timed' && session.lastTime !== null ? `<p class="last">Last one: <b>${session.lastTime.toFixed(1)} s</b></p>` : '';
-  const ask = phase === 'alone' && !session.showing ? '<button class="link" id="coachMe">Show me this one</button>' : '';
+  const ask = phase === 'alone' && !session.showing && !session.rewinds ? '<button class="link" id="coachMe">Show me this one</button>' : '';
   notes.innerHTML = `<h1>${s.name}</h1><p>${s.tip}</p><div class="phase"><h2>${phaseName(session)}</h2><p>${line}</p>${steps}${squares}${time}<p class="bad">${note === null ? '' : esc(note)}</p>${ask}</div>`;
+}
+const rewound = (r: Review): boolean => lookMs >= STEP * r.frames.length;
+function showReview(r: Review): void {
+  const steps = r.frames.length - 1, back = `Back ${String(steps)} ${steps === 1 ? 'piece' : 'pieces'}`;
+  if (!rewound(r)) { notes.innerHTML = `<h1>${back}</h1>`; return; }
+  const pieces = (n: number): string => `${String(n)} ${n === 1 ? 'piece' : 'pieces'}`;
+  const count = r.left === 0 ? 'A leaves you with no pieces.' : `After A, the ${pieces(r.left)} left ${r.left === 1 ? 'isn\'t' : 'aren\'t'} enough.`, rest = r.need === 0 ? 'B finishes the board.' : `After B, ${pieces(r.need)} can finish it.`;
+  notes.innerHTML = `<h1>${back}</h1><div class="phase review"><p class="why">${r.why}</p><div class="ab"><figure><canvas id="afterA"></canvas><figcaption><b class="a">A</b> Yours</figcaption></figure><figure><canvas id="afterB"></canvas><figcaption><b class="b">B</b> ${r.swap ? `Hold, then the ${r.better.t}` : 'Better'}</figcaption></figure></div><p>${count} ${rest}</p><button class="go" id="again">Try again from here</button></div>`;
+  const a = place(r.before, r.mine).board, b = place(r.before, r.better).board, rows = Math.max(bottom(a), bottom(b)), s = narrow.matches ? 9 : 15;
+  drawBoard(byId('afterA', HTMLCanvasElement), s, { board: a, rows, lip: 0, marks: nextHole(a) });
+  drawBoard(byId('afterB', HTMLCanvasElement), s, { board: b, rows, lip: 0, marks: nextHole(b) });
+}
+function again(): void {
+  if (!looking || lookMs < STEP * looking.frames.length + READ) return;
+  looking = null; session?.rewind(); setBeat('go'); showNotes();
 }
 const phaseName = (s: Session): string => (s.phase === 'timed' ? 'Against the clock' : s.showing ? 'Coached' : 'On your own');
 const MARKS: Record<Mark, string> = { good: 'in time', slow: 'too slow', miss: 'missed' };
@@ -218,6 +239,12 @@ function layout(): void {
 function draw(): void {
   const g = shown();
   if (!inGame() || !g) return;
+  if (looking) {
+    const done = rewound(looking), i = Math.min(looking.frames.length - 1, Math.floor(lookMs / STEP));
+    drawBoard(board, cell, { board: looking.frames[i] ?? looking.before, spots: done ? [{ p: looking.mine, name: 'A', good: false }, { p: looking.better, name: 'B', good: true }] : [] });
+    if (done) { drawPieces(hold, [looking.hold], small, false, 1); drawPieces(next, looking.queue, small, false, 5); }
+    return;
+  }
   const secret = screen === 'practice' && session?.phase === 'timed' && (paused || beat === 'wait'), hidden = beat === 'ready' || secret;
   drawBoard(board, cell, { board: secret ? emptyBoard() : g.board, cur: hidden ? null : g.cur, ghost: hidden || !g.cur ? null : drop(g.board, g.cur), guide: hidden ? null : session?.guide ?? null, flash, nudge, pops: fx.pops, fall: fx.fall, fallLeft: fx.fallLeft, enter: secret ? 0 : fx.enter });
   drawPieces(hold, [secret ? null : g.hold], small, false, 1, g.held);
@@ -229,6 +256,7 @@ function frame(now: number): void {
   const ms = Math.min(50, now - last);
   last = now;
   if (!paused && !dialog.open && beatMs > 0) { beatMs -= ms; if (beatMs <= 0) { if (beat === 'wait') setBeat('go'); else if (beat === 'result') onwards(); } }
+  if (looking && !paused && !dialog.open) { const was = rewound(looking); lookMs += ms; if (!was && rewound(looking)) showNotes(); }
   if (live()) { input.tick(ms); if (screen === 'practice') session?.tick(ms); else run?.tick(ms); }
   if (screen === 'practice') { session?.idle(3); markSteps(); }
   const clock = document.getElementById('clock');
@@ -254,7 +282,7 @@ function saveMine(): void { settings.mine = setupOf(settings); apply(); drawSett
 function useSetup(from: Setup | null): void { if (from) { Object.assign(settings, setupOf(from)); apply(); drawSettings(); } }
 function toggleFold(): void { folded = !folded; playArea.classList.toggle('folded', folded); fold.setAttribute('aria-label', folded ? 'Show notes' : 'Fold notes away'); layout(); }
 const CLICKS: Record<string, () => void> = {
-  back: () => { if (!onboarding && screen !== 'tree') home(); }, run40: () => { startRun('forty'); }, trainMe: () => { start({ kind: 'auto' }); }, mix: () => { branch ??= branchOf(coachPick()); mixing = !mixing; page.classList.remove('arrive'); render(); }, playMix: () => { if (profile.ticked.length > 0) start({ kind: 'set', ids: [...profile.ticked] }); }, changeGoal: () => { go('goals'); }, onwards, skipTests: () => { intro.close(); go('goals'); }, startTests: () => { intro.close(); onwards(); }, introSettings: openSettings,
+  back: () => { if (!onboarding && screen !== 'tree') home(); }, again, run40: () => { startRun('forty'); }, trainMe: () => { start({ kind: 'auto' }); }, mix: () => { branch ??= branchOf(coachPick()); mixing = !mixing; page.classList.remove('arrive'); render(); }, playMix: () => { if (profile.ticked.length > 0) start({ kind: 'set', ids: [...profile.ticked] }); }, changeGoal: () => { go('goals'); }, onwards, skipTests: () => { intro.close(); go('goals'); }, startTests: () => { intro.close(); onwards(); }, introSettings: openSettings,
   fold: toggleFold, settingsBtn: openSettings, closeSettings: () => { dialog.close(); }, saveMine, coachMe: () => { session?.help(); note = null; input.release(); showNotes(); }, useMine: () => { useSetup(settings.mine); }, useZyros: () => { useSetup(ZYROS); },
   fxBtn: () => { settings.effects = fx.on ? 'light' : 'full'; apply(); if (fx.on) { const b = byId('fxBtn', HTMLElement).getBoundingClientRect(); fx.burst(b.left + 12, b.bottom, 26, CONFETTI.map(colourOf), 420, 'block'); sounds.hit(4); } },
   themeBtn: () => { settings.theme = isDark() ? 'light' : 'dark'; apply(); },
@@ -275,6 +303,7 @@ document.addEventListener('click', e => {
 });
 function wake(): boolean {
   if (paused) { paused = false; showVeil(); return true; }
+  if (beat === 'review') { again(); return true; }
   if (beat === 'ready' || (beat === 'result' && screen === 'practice')) { onwards(); return true; }
   return false;
 }
@@ -295,7 +324,7 @@ dialog.addEventListener('change', e => { if (e.target instanceof HTMLInputElemen
 dialog.addEventListener('click', e => { const k = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-blocks]')?.dataset['blocks'] : undefined; if (isBlockLook(k)) { settings.blocks = k; apply(); drawSettings(); dialog.querySelector<HTMLElement>(`[data-blocks=${k}]`)?.focus(); } });
 dialog.addEventListener('cancel', e => { if (rebinding !== null) e.preventDefault(); });
 function restart(): void {
-  if (screen === 'practice') { session?.reset(); fx.newBoard(); paused = false; showVeil(); }
+  if (screen === 'practice') { looking = null; note = null; session?.reset(); fx.newBoard(); paused = false; if (beat === 'review') setBeat('go'); showVeil(); showNotes(); }
   else if (run && !run.over && beat !== 'ready') { startRun(run.test, dare); setBeat('wait', 900); showNotes(); }
 }
 const BROWSER_KEY = /^(F\d+|Tab|Shift\w+|Control\w+|Alt\w+|Meta\w+|OS\w+|ContextMenu|PrintScreen|Audio\w+|Media\w+|Browser\w+)$/;
@@ -334,7 +363,7 @@ for (const [action, path] of PAD) {
   const b = document.createElement('button');
   b.setAttribute('aria-label', ACTIONS[action]);
   b.innerHTML = path === '' ? (action === 'hold' ? 'Hold' : 'Flip') : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
-  b.addEventListener('pointerdown', e => { e.preventDefault(); input.press(action); });
+  b.addEventListener('pointerdown', e => { e.preventDefault(); if (looking) again(); else input.press(action); });
   for (const end of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(end, () => { input.up(action); });
   b.addEventListener('contextmenu', e => { e.preventDefault(); });
   pad.append(b);

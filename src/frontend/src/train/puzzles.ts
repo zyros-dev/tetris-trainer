@@ -8,7 +8,7 @@ export type Verdict = 'more' | 'done' | { miss: string };
 export interface Puzzle {
   board: Board; queue: Type[];
   answer: Piece[];
-  alwaysShow?: boolean; keys?: Key[][];
+  alwaysShow?: boolean; keys?: Key[][]; pieces?: number;
   judge: (info: LockInfo, g: Game, turn: number) => Verdict;
 }
 const miss = (why: string): Verdict => ({ miss: why });
@@ -213,7 +213,7 @@ export const digging = (rows: number, moves: boolean, most: number) => (rnd: Rnd
   if (!answer || answer.length < 2) return null;
   const allowed = answer.length + 1;
   return {
-    board: b, queue: queue.slice(0, allowed), answer,
+    board: b, queue: queue.slice(0, allowed), answer, pieces: allowed,
     judge: (_, g, turn) => {
       const dug = !g.board.some(r => r.includes('x')), left = holes(g.board);
       if (dug && tidy(g.board)) return 'done';

@@ -6,6 +6,8 @@ import { reconcile } from '../src/sync/merge';
 import { newProfile, parseProfile } from '../src/train/profile';
 import { Run } from '../src/train/run';
 import { Session } from '../src/train/session';
+import { digPlan } from '../src/train/rewind';
+import type { Review } from '../src/train/rewind';
 import type { Result } from '../src/train/session';
 import { suggest } from '../src/train/tree';
 import { ZYROS, isMine, loadSettings, sameSetup, setShown, setupOf } from '../src/ui/settings';
@@ -13,7 +15,7 @@ import { must, play } from './keys';
 
 const nothing = (): void => undefined;
 test('a miss gives the same board back, then shows the answer', () => {
-  const why: string[] = [], s = new Session('slot', true, { placed: nothing, solved: nothing, phase: nothing, finished: nothing, missed: w => { why.push(w); } }, mulberry(2));
+  const why: string[] = [], s = new Session('slot', true, { placed: nothing, solved: nothing, phase: nothing, rewound: nothing, finished: nothing, missed: w => { why.push(w); } }, mulberry(2));
   s.game.move(-1); s.game.hardDrop();
   assert.deepEqual(why, ['Follow the outline']);
   s.phase = 'alone'; s.showing = false; s.done = 3;
@@ -22,7 +24,7 @@ test('a miss gives the same board back, then shows the answer', () => {
   assert.strictEqual(s.puzzle, puzzle); assert.ok(s.showing); assert.strictEqual(why.length, 3); assert.strictEqual(s.done, 0);
 });
 function clock(times: (number | null)[], grade: 'C' | 'D' = 'D'): { s: Session; got: Result[] } {
-  const got: Result[] = [], s = new Session('slot', true, { placed: nothing, solved: nothing, phase: nothing, missed: nothing, finished: r => { got.push(r); } }, mulberry(4), grade);
+  const got: Result[] = [], s = new Session('slot', true, { placed: nothing, solved: nothing, phase: nothing, rewound: nothing, missed: nothing, finished: r => { got.push(r); } }, mulberry(4), grade);
   s.phase = 'timed'; s.showing = false;
   for (const t of times) {
     if (s.over || s.marks.filter(m => m === 'miss').length >= 3) break;
@@ -41,6 +43,25 @@ test('a grade needs four of the last five in time and first try', () => {
   assert.strictEqual(clock([3, 3, 3, 3, 3, 3], 'C').got.length, 0);
   assert.strictEqual(must(clock(Array<number>(14).fill(9)).got[0]).grade, null);
   assert.strictEqual(clock([null, null, null]).s.phase, 'alone');
+});
+test.each(['clean', 'moving', 'deep'] as const)('%s rewinds to the placement that lost the board', id => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const got: Review[] = [], s = new Session(id, false, { placed: nothing, solved: nothing, phase: nothing, finished: nothing, missed: w => { assert.fail(w); }, rewound: r => { got.push(r); } }, mulberry(seed));
+    assert.strictEqual(s.phase, 'alone'); assert.strictEqual(s.guide, null);
+    const { puzzle } = s;
+    for (let i = 0; i < 12 && got.length === 0; i++) play(s.game, ['holdLeft']);
+    const r = must(got[0]);
+    assert.ok(r.frames.length >= 2 && r.frames.length <= 4); assert.notDeepEqual(r.mine, r.better); assert.ok(r.need < r.left + 1);
+    s.rewind();
+    assert.deepEqual(s.game.board, r.before); assert.deepEqual(s.game.queue, r.queue); assert.strictEqual(s.puzzle, puzzle);
+    for (let i = 0; i < 12 && s.puzzle === puzzle; i++) {
+      const p = must(must(digPlan(s.game.save(), must(puzzle.pieces) - s.game.pieces))[0]);
+      if (s.game.cur?.t !== p.t) s.game.swap();
+      assert.strictEqual(s.game.cur?.t, p.t);
+      s.game.cur = p; s.game.lock();
+    }
+    assert.notStrictEqual(s.puzzle, puzzle); assert.strictEqual(s.done, 0); assert.strictEqual(got.length, 1);
+  }
 });
 test('a run finds the pauses', () => {
   const r = new Run('forty', nothing, nothing, mulberry(1));

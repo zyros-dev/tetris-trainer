@@ -1,7 +1,7 @@
 import { W, H, ROWS, SHAPES, at, cellsOf } from '../engine/game';
 import { tile } from './blocks';
 import type { BlockLook } from './blocks';
-import type { Board, Piece, Square, Type } from '../engine/game';
+import type { Board, Cell, Piece, Square, Type } from '../engine/game';
 
 export interface Flash { y: number; life: number }
 export interface Pop { x: number; y: number; life: number }
@@ -9,10 +9,11 @@ export const look: { full: boolean; blocks: BlockLook } = { full: true, blocks: 
 export interface BoardView {
   board: Board; cur?: Piece | null; ghost?: Piece | null; guide?: Piece | null;
   rows?: number; lip?: number; flash?: Flash[]; nudge?: number; pops?: Pop[]; fall?: number[]; fallLeft?: number; enter?: number;
+  spots?: { p: Piece; name: string; good: boolean }[]; marks?: Cell[];
 }
 export const LIP = 2;
-const NAMES = ['board', 'grid', 'ink', 'accent', 'stone', 'bad', 'I', 'J', 'L', 'O', 'S', 'T', 'Z'] as const;
-const css: Record<typeof NAMES[number], string> = { board: '', grid: '', ink: '', accent: '', stone: '', bad: '', I: '', J: '', L: '', O: '', S: '', T: '', Z: '' };
+const NAMES = ['board', 'grid', 'ink', 'accent', 'stone', 'bad', 'gold', 'I', 'J', 'L', 'O', 'S', 'T', 'Z'] as const;
+const css: Record<typeof NAMES[number], string> = { board: '', grid: '', ink: '', accent: '', stone: '', bad: '', gold: '', I: '', J: '', L: '', O: '', S: '', T: '', Z: '' };
 export function readColours(): void {
   const probe = document.createElement('i'); document.body.append(probe);
   for (const k of NAMES) { probe.style.color = `var(--${k})`; css[k] = getComputedStyle(probe).color; }
@@ -42,7 +43,20 @@ function drawGuide(c: CanvasRenderingContext2D, p: Piece, s: number, oy: number)
     c.globalAlpha = 1; c.strokeStyle = css[p.t]; c.lineWidth = w; c.strokeRect(X + 0.5 + w / 2, Y + 0.5 + w / 2, s - 1 - w, s - 1 - w);
   }
 }
-export function drawBoard(cv: HTMLCanvasElement, s: number, { board, cur, ghost, guide, rows = H, lip = LIP, flash = [], nudge = 0, pops = [], fall = [], fallLeft = 0, enter = 0 }: BoardView): void {
+function drawSpots(c: CanvasRenderingContext2D, spots: { p: Piece; name: string; good: boolean }[], s: number, oy: number): void {
+  const all = spots.map(q => cellsOf(q.p).map(String));
+  spots.forEach(({ p, name, good }, i) => {
+    const w = Math.max(2, s * 0.1), cells = cellsOf(p), others = all.filter((_, k) => k !== i).flat(), alone = cells.filter(q => !others.includes(String(q))), hue = good ? css.accent : css.bad;
+    for (const [x, y] of cells) {
+      const X = x * s, Y = (y - oy) * s, half = others.includes(`${String(x)},${String(y)}`), wide = half ? s / 2 : s, left = half && good ? X + s / 2 : X;
+      c.fillStyle = hue; c.globalAlpha = 0.32; c.fillRect(left + 0.5, Y + 0.5, wide - 1, s - 1);
+      c.globalAlpha = 1; c.strokeStyle = hue; c.lineWidth = w; c.strokeRect(left + 0.5 + w / 2, Y + 0.5 + w / 2, wide - 1 - w, s - 1 - w);
+    }
+    c.fillStyle = css.ink; c.font = `900 ${String(Math.round(s * 0.56))}px "Zen Kaku Gothic New", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const [x, y] of alone) c.fillText(name, (x + 0.5) * s, (y - oy + 0.54) * s);
+  });
+}
+export function drawBoard(cv: HTMLCanvasElement, s: number, { board, cur, ghost, guide, rows = H, lip = LIP, flash = [], nudge = 0, pops = [], fall = [], fallLeft = 0, enter = 0, spots = [], marks = [] }: BoardView): void {
   const oy = ROWS - rows - lip, c = size(cv, W * s, (rows + lip) * s);
   const late = (y: number): number => Math.max(0, Math.min(1, enter * 1.6 - (y - ROWS + 12) * 0.05)), rise = (y: number): number => late(y) ** 2 * s * 0.8;
   c.save(); c.translate(0, nudge);
@@ -56,6 +70,8 @@ export function drawBoard(cv: HTMLCanvasElement, s: number, { board, cur, ghost,
   c.globalAlpha = 1;
   if (ghost) for (const [x, y] of cellsOf(ghost)) cell(c, x * s, (y - oy) * s, s, ghost.t, 0.22);
   if (guide) drawGuide(c, guide, s, oy);
+  if (spots.length > 0) drawSpots(c, spots, s, oy);
+  for (const [x, y] of marks) { const w = Math.max(2, s * 0.14); c.strokeStyle = css.gold; c.lineWidth = w; c.strokeRect(x * s + w / 2, (y - oy) * s + w / 2, s - w, s - w); }
   if (cur) for (const [x, y] of cellsOf(cur)) if (y >= oy) cell(c, x * s, (y - oy) * s, s, cur.t);
   for (const f of flash) { c.globalAlpha = f.life; c.fillStyle = css.ink; const w = W * s * f.life; c.fillRect((W * s - w) / 2, (f.y - oy) * s, w, s); }
   c.globalAlpha = 1;

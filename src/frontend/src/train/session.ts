@@ -1,5 +1,7 @@
 import { Game, cellsOf } from '../engine/game';
-import type { LockInfo, Piece } from '../engine/game';
+import type { LockInfo, Piece, Snapshot } from '../engine/game';
+import { FOLLOW, digPlan, review } from './rewind';
+import type { Review } from './rewind';
 import { Feeder } from './puzzles';
 import type { Puzzle, Rnd } from './puzzles';
 import { LADDER, SKILLS, level, limitFor, rank } from './tree';
@@ -9,7 +11,7 @@ import type { Key } from '../engine/solver';
 export type Phase = 'coached' | 'alone' | 'timed';
 export type Mark = 'good' | 'slow' | 'miss';
 export const NEED = 4, WINDOW = 5, STREAK = 5, QUICK = 3, MOST_BOARDS = 14;
-export interface SessionEvents { solved: (info: LockInfo) => void; missed: (why: string) => void; placed: (info: LockInfo) => void; phase: () => void; finished: (r: Result) => void }
+export interface SessionEvents { solved: (info: LockInfo) => void; missed: (why: string) => void; rewound: (r: Review) => void; placed: (info: LockInfo) => void; phase: () => void; finished: (r: Result) => void }
 export interface Result { id: Id; target: Letter; limit: number; seconds: number | null; grade: Letter | null }
 interface Try { seconds: number; clean: boolean }
 
@@ -17,6 +19,7 @@ export class Session {
   readonly id: Id; readonly target: Letter; readonly limit: number;
   phase: Phase = 'coached'; done = 0; showing = false; over = false;
   game!: Game; puzzle!: Puzzle; lastTime: number | null = null;
+  private past: Snapshot[] = []; private played: Piece[] = []; private lost: number | null = null;
   private turn = 0; private tries = 0; private spent = 0; private quick = 0; private boards = 0; private recent: Try[] = [];
   private readonly shown: number; private readonly feed: Feeder; private readonly on: SessionEvents;
   constructor(id: Id, seenBefore: boolean, on: SessionEvents, rnd: Rnd = Math.random, grade: Letter = 'D') {
@@ -24,7 +27,9 @@ export class Session {
     this.target = LADDER[rank(grade)] ?? 'X'; this.limit = limitFor(id, this.target); this.shown = seenBefore ? 2 : 5;
     if (seenBefore && rank(grade) > 0) this.phase = 'alone';
     this.fresh();
+    if (this.rewinds && this.phase === 'coached') { this.phase = 'alone'; this.showing = false; this.reset(); }
   }
+  get rewinds(): boolean { return this.puzzle.pieces !== undefined; }
   get count(): number { return this.phase === 'coached' ? this.shown : STREAK; }
   get marks(): Mark[] { return this.recent.map(t => (!t.clean ? 'miss' : t.seconds <= this.limit ? 'good' : 'slow')); }
   get guide(): Piece | null { return this.showing || this.puzzle.alwaysShow === true ? this.puzzle.answer[this.turn] ?? null : null; }
@@ -32,19 +37,37 @@ export class Session {
   get keys(): Key[] | null { return this.showing ? this.puzzle.keys?.[this.turn] ?? null : null; }
   idle(ms: number): void { this.feed.work(ms); }
   tick(ms: number): void { this.game.tick(ms); this.spent += ms; }
-  help(): void { if (this.phase === 'alone' && !this.over) { this.coach(); this.reset(); } }
+  help(): void { if (this.phase === 'alone' && !this.over && !this.rewinds) { this.coach(); this.reset(); } }
 
   private coach(): void { this.showing = true; this.done = this.quick = 0; }
   private fresh(): void { this.puzzle = this.feed.take(); this.tries = 0; this.spent = 0; this.showing = this.phase === 'coached'; this.reset(); }
   reset(): void {
     this.turn = 0;
-    this.game = new Game({ board: this.puzzle.board, queue: this.puzzle.queue, gravity: 0, canHold: this.holds, onLock: i => { this.judge(i); }, onTopOut: () => { this.miss('The stack reached the top'); } });
+    this.game = new Game({ board: this.puzzle.board, queue: this.puzzle.queue, gravity: 0, canHold: this.holds, onLock: i => { this.judge(i); }, onTopOut: () => { if (!this.reviewing) this.miss('The stack reached the top'); } });
+    this.past = [this.game.save()]; this.played = []; this.lost = null;
+  }
+  private get reviewing(): boolean { return this.rewinds && this.phase === 'alone'; }
+  rewind(): void {
+    const to = this.lost, from = to === null ? undefined : this.past[to];
+    if (to === null || !from) return;
+    this.game.load(from); this.turn = to; this.lost = null;
+    this.past = this.past.slice(0, to + 1); this.played = this.played.slice(0, to);
+  }
+  private follow(info: LockInfo): boolean {
+    const limit = this.puzzle.pieces ?? 0, now = this.game.save();
+    this.played.push(info.piece);
+    if (this.lost === null && (this.game.over || !digPlan(now, limit - this.turn - 1))) this.lost = this.turn;
+    if (!this.game.over && this.turn < limit - 1 && (this.lost === null || this.turn - this.lost < FOLLOW)) { this.past.push(now); this.turn++; this.on.placed(info); return true; }
+    const r = this.lost === null ? null : review(this.past, this.played, this.game.board, this.lost, limit);
+    if (!r) return false;
+    this.tries++; this.on.rewound(r);
+    return true;
   }
   private miss(why: string): void {
     if (this.over) return;
     if (this.phase === 'timed') { this.record(false); this.on.missed(why); this.after(); return; }
     this.tries++;
-    if (this.phase === 'alone' && this.tries >= 2) this.coach();
+    if (this.phase === 'alone' && this.tries >= 2 && !this.rewinds) this.coach();
     this.on.missed(why);
     this.reset();
   }
@@ -52,12 +75,13 @@ export class Session {
     if (this.over) return;
     const guide = this.guide, onGuide = guide === null || cellsOf(guide).map(String).sort().join() === info.cells.map(String).sort().join();
     const v = !onGuide && this.puzzle.alwaysShow !== true ? { miss: 'Follow the outline' } : this.puzzle.judge(info, this.game, this.turn);
+    if (v !== 'done' && this.reviewing && this.follow(info)) return;
     if (v === 'more') { this.turn++; this.on.placed(info); return; }
     if (v !== 'done') { this.miss(v.miss); return; }
     this.lastTime = this.spent / 1000;
     if (this.phase === 'timed') { this.record(true); this.on.solved(info); this.after(); return; }
     if (this.phase === 'coached') this.done++;
-    else if (!this.showing) { this.done++; this.quick = this.tries === 0 && this.lastTime <= SKILLS[this.id].par[1] ? this.quick + 1 : 0; }
+    else if (!this.showing && !(this.rewinds && this.tries > 0)) { this.done++; this.quick = this.tries === 0 && this.lastTime <= SKILLS[this.id].par[1] ? this.quick + 1 : 0; }
     this.on.solved(info);
     if (this.phase === 'coached' ? this.done >= this.shown : this.done >= STREAK || this.quick >= QUICK) this.enter(this.phase === 'coached' ? 'alone' : 'timed');
     else this.fresh();

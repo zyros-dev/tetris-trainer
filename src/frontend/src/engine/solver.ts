@@ -129,17 +129,28 @@ export function noGaps(b: Board, queue: Type[], keepOpen = -1): Piece[] | null {
 }
 const FULL = (1 << W) - 1;
 export function tidy(b: Board): boolean {
-  if (holes(b) > 0) return false;
-  const h = Array.from({ length: W }, (_, x) => { const y = b.findIndex(r => r[x] !== 0); return y < 0 ? 0 : ROWS - y; });
-  return h.filter((v, x) => Math.min(h[x - 1] ?? 99, h[x + 1] ?? 99) - v >= 3).length <= 1;
+  return holes(b) === 0 && deepWells(b) <= 1;
 }
-export function digOut(b: Board, queue: Type[], width = 24): Piece[] | null {
-  interface State { rows: number[]; junk: number; moves: Piece[]; score: number }
+export function deepWells(b: Board): number {
+  const h = Array.from({ length: W }, (_, x) => { const y = b.findIndex(r => r[x] !== 0); return y < 0 ? 0 : ROWS - y; });
+  return h.filter((v, x) => Math.min(h[x - 1] ?? 99, h[x + 1] ?? 99) - v >= 3).length;
+}
+export interface Bag { hold: Type | null; limit: number; first: Type | null }
+export function digOut(b: Board, queue: Type[], width = 24, bag: Bag | null = null): Piece[] | null {
+  interface State { rows: number[]; junk: number; moves: Piece[]; score: number; at: number; hold: Type | null }
+  const choices = (s: State, first: Type | null): { t: Type; at: number; hold: Type | null }[] => {
+    const t = queue[s.at], after = queue[s.at + 1], out: { t: Type; at: number; hold: Type | null }[] = [];
+    if (t === undefined) return s.hold ? [{ t: s.hold, at: s.at, hold: null }] : [];
+    out.push({ t, at: s.at + 1, hold: s.hold });
+    if (bag && s.hold && s.hold !== t) out.push({ t: s.hold, at: s.at + 1, hold: t });
+    else if (bag && !s.hold && after !== undefined && after !== t) out.push({ t: after, at: s.at + 2, hold: t });
+    return first === null ? out : out.filter(o => o.t === first);
+  };
   const rows = b.map(r => r.reduce<number>((m, c, x) => (c === 0 ? m : m | 1 << x), 0));
-  let layer: State[] = [{ rows, junk: b.reduce((m, r, y) => (r.includes('x') ? m | 1 << y : m), 0), moves: [], score: 0 }];
-  for (const t of queue) {
+  let layer: State[] = [{ rows, junk: b.reduce((m, r, y) => (r.includes('x') ? m | 1 << y : m), 0), moves: [], score: 0, at: 0, hold: bag?.hold ?? null }];
+  for (let turn = 0; turn < (bag?.limit ?? queue.length); turn++) {
     const next: State[] = [], seen = new Set<string>();
-    for (const s of layer) for (const { p, rows: shape } of drops(t)) {
+    for (const s of layer) for (const pick of choices(s, turn === 0 ? bag?.first ?? null : null)) for (const { p, rows: shape } of drops(pick.t)) {
       const hits = (d: number): boolean => shape.some(r => r.y + d >= ROWS || ((s.rows[r.y + d] ?? 0) & r.mask) !== 0);
       if (hits(0)) continue;
       let d = 0;
@@ -151,7 +162,7 @@ export function digOut(b: Board, queue: Type[], width = 24): Piece[] | null {
       while (kept.length < ROWS) { kept.unshift(0); junkRows.unshift(false); }
       const left = junkRows.filter(Boolean).length, moves = [...s.moves, { ...p, y: p.y + d }];
       if (left === 0 && tidy(moves.reduce((m, p) => place(m, p).board, b))) return moves;
-      const id = kept.join();
+      const id = `${kept.join()}|${pick.hold ?? ''}${String(pick.at)}`;
       if (seen.has(id)) continue;
       seen.add(id);
       const y = junkRows.indexOf(true), gap = y < 0 ? 0 : FULL & ~(kept[y] ?? 0);
@@ -162,7 +173,7 @@ export function digOut(b: Board, queue: Type[], width = 24): Piece[] | null {
         roof |= r;
         if (roof !== 0) height++;
       });
-      next.push({ rows: kept, junk: junkRows.reduce((m, j, k) => (j ? m | 1 << k : m), 0), moves, score: left * 9 + cover * 4 + gaps * 4 + height });
+      next.push({ rows: kept, junk: junkRows.reduce((m, j, k) => (j ? m | 1 << k : m), 0), moves, score: left * 9 + cover * 4 + gaps * 4 + height, at: pick.at, hold: pick.hold });
     }
     layer = next.sort((x, y) => x.score - y.score).slice(0, width);
   }
