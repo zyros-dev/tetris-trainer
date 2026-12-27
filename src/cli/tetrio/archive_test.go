@@ -55,3 +55,53 @@ func TestArchiveGivesBackTheSameGames(t *testing.T) {
 		t.Errorf("got  %v\nwant %v", got, want)
 	}
 }
+
+func TestBundleJoinsSmallFiles(t *testing.T) {
+	root, archive, elsewhere := t.TempDir(), t.TempDir(), t.TempDir()
+	names := []string{"1", "2", "3"}
+	file := func(name string) string { return filepath.Join("matches", "s", name+".json.gz") }
+	for i, name := range names {
+		if err := saveGame(filepath.Join(root, file(name)), map[string]any{"seed": i}); err != nil {
+			t.Fatal(err)
+		}
+		if err := pack(root, archive, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func() int {
+		paths, err := filepath.Glob(filepath.Join(archive, "*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(paths)
+	}
+	if got := count(); got != 3 {
+		t.Fatalf("%d files before joining, want 3", got)
+	}
+	for range 2 {
+		if err := bundle(archive, 100_000); err != nil {
+			t.Fatal(err)
+		}
+		if got := count(); got != 1 {
+			t.Fatalf("%d files after joining, want 1", got)
+		}
+	}
+	if err := pack(root, archive, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(); got != 1 {
+		t.Fatal("packed games that were already in the joined file")
+	}
+	if err := unpack(elsewhere, archive); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		want, err := readGame(filepath.Join(root, file(name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := readGame(filepath.Join(elsewhere, file(name))); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %v, want %v, error %v", name, got, want, err)
+		}
+	}
+}

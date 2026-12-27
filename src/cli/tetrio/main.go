@@ -14,7 +14,7 @@ func main() {
 	archive := flag.String("archive", "../../data/archive", "where packed games are kept")
 	all := flag.Bool("all", false, "pack the last few games too")
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "usage: tetrio [flags] collect|replays|matches|pack|unpack|report")
+		fmt.Fprintln(flag.CommandLine.Output(), "usage: tetrio [flags] collect|replays|matches|pack|unpack|bundle|report")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -35,6 +35,8 @@ func main() {
 		err = pack(filepath.Dir(*file), *archive, *all)
 	case "unpack":
 		err = unpack(filepath.Dir(*file), *archive)
+	case "bundle":
+		err = bundle(*archive, bundleSize)
 	case "report":
 		err = report(*file)
 	default:

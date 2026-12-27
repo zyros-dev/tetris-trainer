@@ -17,7 +17,10 @@ import (
 	"strings"
 )
 
-const shardSize = 100
+const (
+	shardSize  = 100
+	bundleSize = 100_000_000
+)
 
 type shard struct {
 	Files  []string `json:"files"`
@@ -45,12 +48,14 @@ func pack(root, archive string, all bool) error {
 		return err
 	}
 	for _, path := range shards {
-		s, err := readShard(path)
+		err := eachShard(path, func(s *shard) error {
+			for _, file := range s.Files {
+				packed[file] = true
+			}
+			return nil
+		})
 		if err != nil {
 			return err
-		}
-		for _, file := range s.Files {
-			packed[file] = true
 		}
 	}
 	var fresh []string
@@ -127,29 +132,127 @@ func unpack(root, archive string) error {
 	}
 	restored := 0
 	for _, path := range shards {
-		s, err := readShard(path)
+		err := eachShard(path, func(s *shard) error {
+			if err := s.restore(); err != nil {
+				return err
+			}
+			for i, file := range s.Files {
+				target := filepath.Join(root, file)
+				if !filepath.IsLocal(file) {
+					return fmt.Errorf("unsafe path %q", file)
+				}
+				if exists(target) {
+					continue
+				}
+				if err := saveGame(target, s.Games[i]); err != nil {
+					return err
+				}
+				restored++
+			}
+			return nil
+		})
 		if err != nil {
 			return err
 		}
-		if err := s.restore(); err != nil {
-			return fmt.Errorf("%s: %w", path, err)
+	}
+	fmt.Printf("restored %d games from %d files\n", restored, len(shards))
+	return nil
+}
+
+func bundle(archive string, limit int64) error {
+	paths, err := filepath.Glob(filepath.Join(archive, "*.json.xz"))
+	if err != nil {
+		return err
+	}
+	var group []string
+	var size int64
+	flush := func() error {
+		defer func() { group, size = nil, 0 }()
+		if len(group) < 2 {
+			return nil
 		}
-		for i, file := range s.Files {
-			target := filepath.Join(root, file)
-			if !filepath.IsLocal(file) {
-				return fmt.Errorf("%s: unsafe path %q", path, file)
-			}
-			if exists(target) {
-				continue
-			}
-			if err := saveGame(target, s.Games[i]); err != nil {
+		return join(archive, group)
+	}
+	for _, path := range paths {
+		info, err := os.Stat(path)
+		if err != nil {
+			return err
+		}
+		if info.Size() > limit/2 {
+			continue
+		}
+		if size+info.Size() > limit {
+			if err := flush(); err != nil {
 				return err
 			}
-			restored++
+		}
+		group = append(group, path)
+		size += info.Size()
+	}
+	return flush()
+}
+
+func join(archive string, paths []string) error {
+	part := filepath.Join(archive, "bundle.part")
+	out, err := os.Create(part)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(part)
+	defer out.Close()
+	sum := sha256.New()
+	want := map[string]int{}
+	games := 0
+	for _, path := range paths {
+		small, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if _, err := io.MultiWriter(out, sum).Write(small); err != nil {
+			return err
+		}
+		count, err := countShards(path, want, 1)
+		if err != nil {
+			return err
+		}
+		games += count
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	if _, err := countShards(part, want, -1); err != nil {
+		return err
+	}
+	for _, count := range want {
+		if count != 0 {
+			return fmt.Errorf("the joined file does not hold the same games")
 		}
 	}
-	fmt.Printf("restored %d games from %d shards\n", restored, len(shards))
+	name := fmt.Sprintf("%.12x.json.xz", sum.Sum(nil))
+	if err := os.Rename(part, filepath.Join(archive, name)); err != nil {
+		return err
+	}
+	for _, path := range paths {
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+	}
+	fmt.Printf("joined %d files with %d games into %s\n", len(paths), games, name)
 	return nil
+}
+
+func countShards(path string, counts map[string]int, by int) (int, error) {
+	games := 0
+	err := eachShard(path, func(s *shard) error {
+		plain, err := json.Marshal(s)
+		if err != nil {
+			return err
+		}
+		counts[fmt.Sprintf("%x", sha256.Sum256(plain))] += by
+		games += len(s.Files)
+		return nil
+	})
+	return games, err
 }
 
 func (s *shard) squeeze(node any) any {
@@ -307,16 +410,43 @@ func sortedKeys(m map[string]any) []string {
 }
 
 func readShard(path string) (shard, error) {
-	var s shard
-	small, err := os.ReadFile(path)
+	var found shard
+	err := eachShard(path, func(s *shard) error { found = *s; return nil })
+	return found, err
+}
+
+func eachShard(path string, use func(*shard) error) error {
+	run := exec.Command("xz", "-dc", "--", path)
+	var problem strings.Builder
+	run.Stderr = &problem
+	out, err := run.StdoutPipe()
 	if err != nil {
-		return s, err
+		return err
 	}
-	plain, err := xz(small, "-d")
-	if err != nil {
-		return s, fmt.Errorf("%s: %w", path, err)
+	if err := run.Start(); err != nil {
+		return err
 	}
-	return s, decodeExact(bytes.NewReader(plain), &s)
+	decoder := json.NewDecoder(out)
+	decoder.UseNumber()
+	for {
+		var s shard
+		err := decoder.Decode(&s)
+		if err == nil {
+			err = use(&s)
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			_ = run.Process.Kill()
+			_ = run.Wait()
+			return fmt.Errorf("%s: %w %s", path, err, problem.String())
+		}
+	}
+	if err := run.Wait(); err != nil {
+		return fmt.Errorf("%s: %w %s", path, err, problem.String())
+	}
+	return nil
 }
 
 func readGame(path string) (any, error) {

@@ -13,7 +13,7 @@ flock -n 9 || { echo "already running"; exit 0; }
 tetrio() { "$bin" -file data/players.jsonl -archive "$archive" "$@"; }
 
 if [ ! -e "$archive/.git" ]; then
-	git clone -q "$repo" "$archive" || exit 1
+	git clone -q --depth 1 "$repo" "$archive" || exit 1
 fi
 tetrio unpack || exit 1
 

@@ -36,6 +36,8 @@ Pushing to `main` publishes the site to GitHub Pages.
     sed "s|@REPO@|$PWD|" src/cli/tetrio/tetrio-pull.service > ~/.config/systemd/user/tetrio-pull.service
     systemctl --user enable --now tetrio-pull && loginctl enable-linger
 
+The downloader saves 100 games to a file. `go run ./tetrio bundle` joins those into files of up to 100 MB, GitHub's limit, and checks that every game survived before it removes the small ones.
+
 Everything lands in `data/`, which is not committed to this branch, without names, account IDs or countries. Replays last about a week on TETR.IO. Stopped downloads carry on where they left off.
 
 Replays come from [inoue.szy.lol](https://inoue.szy.lol/api/), an unofficial service that TETR.IO has not approved, so keep to its request to go slowly.
