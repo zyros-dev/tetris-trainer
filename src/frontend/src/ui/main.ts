@@ -401,7 +401,7 @@ function recolour(): void {
   backdrop();
   root.classList.toggle('dark', isDark());
   themeBtn.setAttribute('aria-checked', String(isDark()));
-  readColours();
+  readColours(); stats?.recolour();
 }
 const hostTheme = root.dataset['theme'];
 function apply(): void {

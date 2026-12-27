@@ -14,7 +14,15 @@ export interface BoardView {
 export const LIP = 2;
 const NAMES = ['board', 'grid', 'ink', 'accent', 'stone', 'bad', 'gold', 'I', 'J', 'L', 'O', 'S', 'T', 'Z'] as const;
 const css: Record<typeof NAMES[number], string> = { board: '', grid: '', ink: '', accent: '', stone: '', bad: '', gold: '', I: '', J: '', L: '', O: '', S: '', T: '', Z: '' };
+const seen = new WeakMap<HTMLCanvasElement, string>();
+let paint = 0;
+function same(cv: HTMLCanvasElement, ...now: unknown[]): boolean {
+  const key = JSON.stringify([now, paint, look, window.devicePixelRatio]);
+  if (seen.get(cv) === key) return true;
+  seen.set(cv, key); return false;
+}
 export function readColours(): void {
+  paint++;
   const probe = document.createElement('i'); document.body.append(probe);
   for (const k of NAMES) { probe.style.color = `var(--${k})`; css[k] = getComputedStyle(probe).color; }
   probe.remove();
@@ -57,6 +65,7 @@ function drawSpots(c: CanvasRenderingContext2D, spots: { p: Piece; name: string;
   });
 }
 export function drawBoard(cv: HTMLCanvasElement, s: number, { board, cur, ghost, guide, rows = H, lip = LIP, flash = [], nudge = 0, pops = [], fall = [], fallLeft = 0, enter = 0, spots = [], marks = [] }: BoardView): void {
+  if (same(cv, s, board, cur, ghost, guide, rows, lip, flash, nudge, pops, fallLeft > 0 ? [fall, fallLeft] : 0, enter, spots, marks)) return;
   const oy = ROWS - rows - lip, c = size(cv, W * s, (rows + lip) * s);
   const late = (y: number): number => Math.max(0, Math.min(1, enter * 1.6 - (y - ROWS + 12) * 0.05)), rise = (y: number): number => late(y) ** 2 * s * 0.8;
   c.save(); c.translate(0, nudge);
@@ -78,6 +87,7 @@ export function drawBoard(cv: HTMLCanvasElement, s: number, { board, cur, ghost,
   c.globalAlpha = 1; c.restore();
 }
 export function drawPieces(cv: HTMLCanvasElement, types: (Type | null)[], s: number, across: boolean, slots: number, dim = false): void {
+  if (same(cv, types.slice(0, slots), s, across, slots, dim)) return;
   const bw = 4.2 * s, bh = (across ? 2.4 : 3) * s, c = size(cv, across ? bw * slots : bw, across ? bh : bh * slots);
   types.slice(0, slots).forEach((t, i) => {
     if (!t) return;

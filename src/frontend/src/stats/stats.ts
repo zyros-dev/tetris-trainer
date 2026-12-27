@@ -13,7 +13,7 @@ import type { Measure, MeasureId, Topic } from './words';
 
 type TopicId = Topic['id'];
 const COLOURS = ['var(--style-0)', 'var(--style-1)', 'var(--style-2)', 'var(--style-3)', 'var(--style-4)', 'var(--style-5)', 'var(--soft)', 'var(--line)'];
-const INKS = COLOURS.map((_, i) => (i === 6 ? 'over' : i === 7 ? '' : 'dark'));
+const DARK = '#101c28', INKS = COLOURS.map((_, i) => (i === 6 ? 'var(--board)' : i === 7 ? 'var(--ink)' : DARK));
 const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.4 3.4L13 4.6"/></svg>';
 const LEAGUE_ONLY = 'Tetra League only. Quick Play runs can’t be rebuilt piece by piece.', APART = 'Shown for Tetra League, because a round and a whole Quick Play run can’t be averaged together.';
 const pressed = (on: boolean): string => `aria-pressed="${String(on)}"`;
@@ -62,16 +62,19 @@ export class Stats {
   constructor(el: HTMLElement) {
     el.innerHTML = SHELL; this.root = this.find('.stats', el); this.stage = new Stage(this.find('.stage'));
     this.root.addEventListener('click', e => { const b = e.target instanceof Element ? e.target.closest('button') : null; if (b) this.click(b); });
+    this.root.addEventListener('pointerdown', e => { const b = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('[data-topic], [data-measure], [data-from]') : null; if (b && !b.disabled && e.pointerType === 'mouse' && e.button === 0) this.click(b); });
     this.root.addEventListener('pointerover', e => { if (e.target instanceof Element && !e.target.closest('.stage')) this.stage.light(this.layerOf(e.target.closest('button'))); });
     this.stage.lighting = (layer): void => { this.root.querySelectorAll<HTMLButtonElement>('[data-style], [data-opener]').forEach(b => { b.classList.toggle('near', layer >= 0 && this.layerOf(b) === layer); }); };
     this.draw();
   }
   private layerOf(b: HTMLButtonElement | null): number { const i = Number(b?.dataset['style'] ?? b?.dataset['opener'] ?? -1); return this.measure !== null && !this.on.includes(i) ? -1 : i; }
   close(): void { this.stop(); this.stage.close(); }
+  recolour(): void { this.stage.recolour(); }
   private find(selector: string, from: HTMLElement = this.root): HTMLElement { const el = from.querySelector<HTMLElement>(selector); if (!el) throw new Error(`${selector} is missing`); return el; }
   private get measure(): MeasureId | null { const t = TOPICS.find(x => x.id === this.topic); return this.picked[this.topic] ?? t?.measures[0] ?? null; }
   private click(b: HTMLButtonElement): void {
     const held = document.activeElement === b, { topic, from, measure, opener, style } = b.dataset, next = TOPICS.find(t => t.id === topic);
+    if (next?.id === this.topic || from === this.want || (measure !== undefined && measure === this.measure)) return;
     if (next) { this.topic = next.id; this.flow = new Flow(); this.boxes = new Boxes(); this.bars = new Bars(); this.pairs = new Pairs(); }
     else if (isFrom(from)) this.want = from;
     else if (isMeasure(measure)) this.picked[this.topic] = measure;
@@ -116,7 +119,7 @@ export class Stats {
     else if (topic === 'styles') {
       const one = STYLES[this.style];
       this.title('Playstyles by rank', one ? `${one.name} ${one.does}.` : 'By U and X, nearly everyone is a T-spinner or a T-spin chainer. Choose a style to see it alone.', STYLES.map((s, i) => `<button data-style="${String(i)}" ${pressed(!one || i === this.style)}>${still(i)}<span>${s.name}</span></button>`).join(''));
-      this.flow.show(stage, { rows: source.share, only: this.style, colours: STYLES.map((_, i) => styleColour(i)), inks: STYLES.map(() => 'dark'), names: STYLES.map(s => s.name) });
+      this.flow.show(stage, { rows: source.share, only: this.style, colours: STYLES.map((_, i) => styleColour(i)), inks: STYLES.map(() => DARK), names: STYLES.map(s => s.name) });
     } else if (topic === 'open') {
       const one = OPENERS[this.opener];
       this.title(one?.name ?? 'Openers by rank', one?.does ?? 'Share of rounds that start with each opener. Choose one to see how it does.');

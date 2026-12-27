@@ -106,11 +106,11 @@ export class Fx {
   private paint(dt: number): void {
     const busy = this.bits.length + this.beams.length > 0;
     if (!busy && !this.drawn) return;
-    const d = Math.min(2, devicePixelRatio), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d), c = this.sheet.getContext('2d');
+    const w = innerWidth, h = innerHeight, c = this.sheet.getContext('2d');
     if (!c) return;
     if (this.sheet.width !== w || this.sheet.height !== h) { this.sheet.width = w; this.sheet.height = h; }
-    c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, innerWidth, innerHeight);
-    this.drawn = busy;
+    c.clearRect(0, 0, w, h);
+    if (this.drawn !== busy) { this.drawn = busy; this.sheet.style.display = busy ? 'block' : 'none'; }
     this.beams = this.beams.filter(b => (b.age += dt) < 0.2);
     for (const b of this.beams) {
       const left = 1 - b.age / 0.2, g = c.createLinearGradient(0, b.top, 0, b.bottom);

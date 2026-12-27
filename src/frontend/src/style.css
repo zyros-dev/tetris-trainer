@@ -119,7 +119,7 @@ input[type=range] { grid-column: 1 / -1; width: 100%; height: 24px; margin: 0; a
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
 
 .auto { display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 900; padding: 16px 34px 16px 26px } .auto svg { width: 26px; height: 26px; fill: currentColor }
-#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5 }
+#fx { display: none; position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5 }
 #boardBox { will-change: transform }
 #holdBox { position: relative } #shouts { visibility: visible; position: absolute; right: 10px; top: calc(var(--lip) + 150px); width: max-content }
 .shout { transform-origin: right; display: grid; justify-items: end; text-align: right; line-height: 1.1; animation: shout 1.5s both } .shout strong { font-size: 30px; font-weight: 900; color: var(--ink) } .shout span { font-size: 19px; font-weight: 900; white-space: pre-line; color: var(--gold) } .shout.big strong { font-size: 44px; max-width: 5.5em }
@@ -139,6 +139,6 @@ input[type=range] { grid-column: 1 / -1; width: 100%; height: 24px; margin: 0; a
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: .01ms !important } .shout { animation: none } }
 @media (max-width: 700px) { .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)) !important } .tab { overflow: hidden } .ranks li > .rank { --size: 26px } .step { --block: 6px } .ranks ol { height: 120px } .ranks li:first-child { padding-bottom: 0 } .ranks li > small, .ranks figcaption { display: none } }
 #backdrop { display: none; position: fixed; left: -80px; top: -80px; z-index: -1; pointer-events: none } .full #backdrop { display: block; opacity: .38; transition: opacity .6s } .full.menu #backdrop { opacity: .62 }
-.full #page:not([hidden]) { background: none } .full.menu #backdrop { animation: drift 50s ease-in-out infinite alternate } @keyframes drift { from { translate: -60px -40px } to { translate: 60px 40px } }
+.full #page:not([hidden]) { background: none }
 .facet { display: none } .full .facet { display: inline }
 .looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px } .looks button { display: grid; justify-items: center; gap: 4px; padding: 6px 0 8px; border-radius: 10px; font-weight: 700 } .looks button[aria-pressed=true] { background: var(--bg); box-shadow: inset 0 0 0 3px var(--accent) } .looks button:hover { background: var(--bg) }
