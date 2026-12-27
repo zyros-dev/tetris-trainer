@@ -28,13 +28,14 @@ import { LIP, colourOf, drawBoard, drawPieces, look, readColours } from './view'
 import { Attack } from '../engine/attack';
 import type { Flash } from './view';
 import type { Setup } from './settings';
+import type { Stats } from '../stats/stats';
 
 const page = byId('page', HTMLElement), playArea = byId('play', HTMLElement), stage = byId('stage', HTMLElement), notes = byId('notes', HTMLElement), veil = byId('veil', HTMLElement), pad = byId('pad', HTMLElement);
 const board = byId('board', HTMLCanvasElement), hold = byId('hold', HTMLCanvasElement), next = byId('next', HTMLCanvasElement), holdBox = byId('holdBox', HTMLElement);
 const back = byId('back', HTMLButtonElement), themeBtn = byId('themeBtn', HTMLButtonElement), fold = byId('fold', HTMLButtonElement), dialog = byId('settings', HTMLDialogElement), intro = byId('intro', HTMLDialogElement);
 const root = document.documentElement, narrow = matchMedia('(max-width: 900px)'), touch = matchMedia('(pointer: coarse)'), darkSystem = matchMedia('(prefers-color-scheme: dark)');
 
-type Screen = 'tree' | 'goals' | 'practice' | 'run';
+type Screen = 'tree' | 'goals' | 'practice' | 'run' | 'stats';
 type Beat = 'ready' | 'go' | 'wait' | 'result' | 'review';
 const STEP = 320, READ = 500;
 let screen: Screen = 'tree', beat: Beat = 'ready', beatMs = 0, paused = false, folded = false;
@@ -62,19 +63,35 @@ function reacted(a: Action, ok: boolean): void {
   else if (ok && (a === 'cw' || a === 'ccw' || a === 'flip')) sounds.turn();
 }
 
+let stats: Stats | null = null;
+const HASH = '#statistics', statsBtn = byId('statsBtn', HTMLButtonElement);
 function go(to: Screen): void {
+  stats?.close(); stats = null;
+  if (to === 'stats' ? location.hash !== HASH : location.hash === HASH) history.pushState(null, '', to === 'stats' ? HASH : location.pathname + location.search);
   screen = to; looking = null; paused = false; note = null; result = null; input.release();
   const playing = to === 'practice' || to === 'run';
   page.hidden = playing; playArea.hidden = !playing; root.classList.toggle('menu', !playing);
   back.textContent = to === 'tree' || onboarding ? 'Zyros Tetris Trainer' : 'Back to the tree';
+  statsBtn.hidden = playing || to === 'stats' || onboarding;
   page.classList.add('arrive'); fx.reset();
   render(); layout();
 }
 function render(): void {
   if (screen === 'tree') page.innerHTML = treePage();
   else if (screen === 'goals') page.innerHTML = goals(profile);
+  else if (screen === 'stats') void openStats();
   else { showNotes(); showVeil(); }
 }
+async function openStats(): Promise<void> {
+  page.innerHTML = '';
+  try {
+    const { Stats: Research } = await import('../stats/stats');
+    if (screen === 'stats' && stats === null) stats = new Research(page);
+  } catch { page.innerHTML = '<p>The statistics didn\'t load. Check your connection, then reload the page.</p>'; }
+}
+function begin(): void { if (profile.runs.length === 0 && profile.goal === null) { onboarding = true; startRun('attack'); intro.showModal(); } else home(); }
+function follow(): void { if (location.hash === HASH) { if (screen !== 'stats') go('stats'); } else if (screen === 'stats') begin(); }
+addEventListener('popstate', follow);
 function treePage(): string { const up = coachPick(); return tree(profile, up, mixing, branch ?? branchOf(up)); }
 function home(): void { session = null; run = null; onboarding = false; mixing = false; go('tree'); }
 function coachPick(): Id {
@@ -289,7 +306,7 @@ function saveMine(): void { settings.mine = setupOf(settings); apply(); drawSett
 function useSetup(from: Setup | null): void { if (from) { Object.assign(settings, setupOf(from)); apply(); drawSettings(); } }
 function toggleFold(): void { folded = !folded; playArea.classList.toggle('folded', folded); fold.setAttribute('aria-label', folded ? 'Show notes' : 'Fold notes away'); layout(); }
 const CLICKS: Record<string, () => void> = {
-  back: () => { if (!onboarding && screen !== 'tree') home(); }, again, run40: () => { startRun('forty'); }, trainMe: () => { start({ kind: 'auto' }); }, mix: () => { branch ??= branchOf(coachPick()); mixing = !mixing; page.classList.remove('arrive'); render(); }, playMix: () => { if (profile.ticked.length > 0) start({ kind: 'set', ids: [...profile.ticked] }); }, changeGoal: () => { go('goals'); }, onwards, skipTests: () => { intro.close(); go('goals'); }, startTests: () => { intro.close(); onwards(); }, introSettings: openSettings,
+  back: () => { if (screen === 'stats') begin(); else if (!onboarding && screen !== 'tree') home(); }, statsBtn: () => { go('stats'); }, again, run40: () => { startRun('forty'); }, trainMe: () => { start({ kind: 'auto' }); }, mix: () => { branch ??= branchOf(coachPick()); mixing = !mixing; page.classList.remove('arrive'); render(); }, playMix: () => { if (profile.ticked.length > 0) start({ kind: 'set', ids: [...profile.ticked] }); }, changeGoal: () => { go('goals'); }, onwards, skipTests: () => { intro.close(); go('goals'); }, startTests: () => { intro.close(); onwards(); }, introSettings: openSettings,
   fold: toggleFold, settingsBtn: openSettings, closeSettings: () => { dialog.close(); }, saveMine, showMe: askCoach, stay, useMine: () => { useSetup(settings.mine); }, useZyros: () => { useSetup(ZYROS); },
   fxBtn: () => { settings.effects = fx.on ? 'light' : 'full'; apply(); if (fx.on) { const b = byId('fxBtn', HTMLElement).getBoundingClientRect(); fx.burst(b.left + 12, b.bottom, 26, CONFETTI.map(colourOf), 420, 'block'); sounds.hit(4); } },
   themeBtn: () => { settings.theme = isDark() ? 'light' : 'dark'; apply(); },
@@ -403,7 +420,7 @@ new ResizeObserver(layout).observe(stage);
 
 defineRanks();
 apply();
-if (profile.runs.length === 0 && profile.goal === null) { onboarding = true; startRun('attack'); intro.showModal(); } else home();
+if (location.hash === HASH) go('stats'); else begin();
 requestAnimationFrame(frame);
 if (import.meta.env['VITE_ACCOUNTS'] === '1') void sync.connect();
 

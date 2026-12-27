@@ -6,6 +6,7 @@ import { SPEEDS, usualSpeed } from '../train/rate';
 import type { Account } from '../sync/sync';
 import { esc } from './dom';
 import { badge } from './ranks';
+import { square } from './squares';
 import { ACTIONS, BIND_LIST, keyName } from './input';
 import type { Bind } from './input';
 import { BLOCKS } from './blocks';
@@ -17,7 +18,7 @@ const plural = (n: number, one: string, many = `${one}s`): string => `${String(n
 const tick = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.5 3.5L13 4.5"/></svg>';
 
 function picture(rows: string[]): string {
-  const cells = rows.flatMap((r, y) => r.split('').map((c, x) => (c === '.' ? '' : `<rect x="${String(x * 10)}" y="${String(y * 10)}" width="9.4" height="9.4" style="fill:var(--${c === '#' ? 'stone' : c})"/><path class="facet" fill="#fff" opacity=".34" d="M${String(x * 10)} ${String(y * 10)}h9.4l-2.4 2.4h-4.6v4.6l-2.4 2.4z"/><path class="facet" fill="#040a1e" opacity=".3" d="M${String(x * 10 + 9.4)} ${String(y * 10 + 9.4)}h-9.4l2.4-2.4h4.6v-4.6l2.4-2.4z"/>`)));
+  const cells = rows.flatMap((r, y) => r.split('').map((c, x) => (c === '.' ? '' : square(x, y, `var(--${c === '#' ? 'stone' : c})`))));
   return `<svg class="pic" viewBox="0 0 100 ${String(rows.length * 10)}" style="aspect-ratio:${String(10 / rows.length)}" aria-hidden="true">${cells.join('')}</svg>`;
 }
 const NAMES: Record<Key, [act: string, bind: Bind]> = { left: ['Tap', 'left'], right: ['Tap', 'right'], holdLeft: ['Hold', 'left'], holdRight: ['Hold', 'right'], cw: ['Tap', 'cw'], ccw: ['Tap', 'ccw'], soft: ['Hold', 'soft'], down: ['Tap', 'soft'] };

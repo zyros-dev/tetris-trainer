@@ -23,7 +23,8 @@ canvas { display: block }
 
 header { display: flex; justify-content: space-between; padding: 8px clamp(16px, 2.8vw, 40px) }
 .brand { display: flex; align-items: center; gap: 10px }
-nav { display: flex; gap: 24px }
+#statsBtn { margin-left: 18px; padding: 0 14px; min-height: 36px; background: var(--board); font-weight: 700 } #statsBtn:hover { background: var(--ink); color: var(--bg) } .full #statsBtn { border-radius: 8px; box-shadow: 0 4px 0 var(--line); transition: translate .12s, box-shadow .12s } .full #statsBtn:active { translate: 0 4px; box-shadow: 0 0 0 var(--line) }
+header nav { display: flex; gap: 24px }
 .quiet { color: var(--soft); font-weight: 700 } .quiet:hover { color: var(--ink) }
 #fxBtn { display: flex; align-items: center; gap: 7px }
 #fxBtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round } .full #fxBtn svg { fill: var(--gold); stroke: var(--gold) }
@@ -134,7 +135,7 @@ input[type=range] { grid-column: 1 / -1; width: 100%; height: 24px; margin: 0; a
 .full .dots .fresh { animation: thump .38s cubic-bezier(.3, 1.6, .45, 1) } .full #veil strong { animation: hop .35s cubic-bezier(.3, 1.52, .45, 1) } .full #veil .rank { animation: slam .5s cubic-bezier(.3, 1.4, .45, 1) } .full #notes .bad:not(:empty) { animation: shudder .32s } .full kbd { transition: translate .1s } .full .steps .done kbd { translate: 0 3px }
 .full dialog[open] { animation: hop .3s cubic-bezier(.3, 1.4, .45, 1) } .full #settings[open] { animation: from-left .3s cubic-bezier(.3, 1.2, .45, 1) }
 @keyframes grow { from { transform: scaleY(0) } } @keyframes hop { from { translate: 0 18px; scale: .6; opacity: 0 } } @keyframes pop { from { scale: .8; opacity: 0 } } @keyframes thump { from { scale: 2.4 } } @keyframes slam { 0% { scale: 3.4; rotate: -14deg; opacity: 0 } 45% { scale: .86; rotate: 3deg; opacity: 1 } 100% { scale: 1; rotate: 0deg } } @keyframes shudder { 25% { translate: -7px 0 } 50% { translate: 6px 0 } 75% { translate: -3px 0 } }
-@media (max-width: 900px) { .auto { font-size: 24px } .shout strong { font-size: 18px } .shout.big strong { font-size: 24px } .shout span { font-size: 13px } nav { gap: 12px } #fxBtn span { display: none } }
+@media (max-width: 900px) { .auto { font-size: 24px } .shout strong { font-size: 18px } .shout.big strong { font-size: 24px } .shout span { font-size: 13px } header nav { gap: 10px; flex: none } header nav button, .brand #back { font-size: 15px } .brand #back { white-space: nowrap } .brand { flex-wrap: wrap; row-gap: 4px } #statsBtn { margin: 0 0 8px } header { align-items: flex-start } #fxBtn span { display: none } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: .01ms !important } .shout { animation: none } }
 @media (max-width: 700px) { .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)) !important } .tab { overflow: hidden } .ranks li > .rank { --size: 26px } .step { --block: 6px } .ranks ol { height: 120px } .ranks li:first-child { padding-bottom: 0 } .ranks li > small, .ranks figcaption { display: none } }
 #backdrop { display: none; position: fixed; left: -80px; top: -80px; z-index: -1; pointer-events: none } .full #backdrop { display: block; opacity: .38; transition: opacity .6s } .full.menu #backdrop { opacity: .62 }
