@@ -19,7 +19,7 @@ import (
 
 const (
 	shardSize  = 100
-	bundleSize = 100_000_000
+	bundleSize = 50_000_000
 )
 
 type shard struct {
