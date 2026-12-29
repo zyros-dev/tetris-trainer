@@ -2,7 +2,7 @@ import './stats.css';
 import { badge } from '../ui/ranks';
 import { square } from '../ui/squares';
 import type { Letter } from '../train/tree';
-import { Bars, Boxes, Flow, Pairs, styleColour } from './charts';
+import { Bars, Boxes, Flow, Pairs, Trade, styleColour } from './charts';
 import { DATA, FROM, RANKED, isFrom, total } from './data';
 import type { From, Source } from './data';
 import { guide, perform, still } from './demos';
@@ -57,7 +57,7 @@ const SHELL = `<div class="stats"><nav aria-label="Topics"><h1>Statistics resear
 export class Stats {
   private topic: TopicId = 'styles'; private want: From = 'both'; private style = -1; private opener = -1; private on = STYLES.map((_, i) => i);
   private readonly picked: Partial<Record<TopicId, MeasureId>> = {};
-  private flow = new Flow(); private boxes = new Boxes(); private bars = new Bars(); private pairs = new Pairs();
+  private flow = new Flow(); private boxes = new Boxes(); private bars = new Bars(); private pairs = new Pairs(); private trade = new Trade();
   private readonly root: HTMLElement; private readonly stage: Stage; private stop = nothing; private keySeen = '';
   constructor(el: HTMLElement) {
     el.innerHTML = SHELL; this.root = this.find('.stats', el); this.stage = new Stage(this.find('.stage'));
@@ -67,7 +67,7 @@ export class Stats {
     this.stage.lighting = (layer): void => { this.root.querySelectorAll<HTMLButtonElement>('[data-style], [data-opener]').forEach(b => { b.classList.toggle('near', layer >= 0 && this.layerOf(b) === layer); }); };
     this.draw();
   }
-  private layerOf(b: HTMLButtonElement | null): number { const i = Number(b?.dataset['style'] ?? b?.dataset['opener'] ?? -1); return this.measure !== null && !this.on.includes(i) ? -1 : i; }
+  private layerOf(b: HTMLButtonElement | null): number { const i = Number(b?.dataset['style'] ?? b?.dataset['opener'] ?? -1); return (this.measure !== null || this.topic === 'trade') && !this.on.includes(i) ? -1 : i; }
   close(): void { this.stop(); this.stage.close(); }
   recolour(): void { this.stage.recolour(); }
   private find(selector: string, from: HTMLElement = this.root): HTMLElement { const el = from.querySelector<HTMLElement>(selector); if (!el) throw new Error(`${selector} is missing`); return el; }
@@ -75,7 +75,7 @@ export class Stats {
   private click(b: HTMLButtonElement): void {
     const held = document.activeElement === b, { topic, from, measure, opener, style } = b.dataset, next = TOPICS.find(t => t.id === topic);
     if (next?.id === this.topic || from === this.want || (measure !== undefined && measure === this.measure)) return;
-    if (next) { this.topic = next.id; this.flow = new Flow(); this.boxes = new Boxes(); this.bars = new Bars(); this.pairs = new Pairs(); }
+    if (next) { this.topic = next.id; this.flow = new Flow(); this.boxes = new Boxes(); this.bars = new Bars(); this.pairs = new Pairs(); this.trade = new Trade(); }
     else if (isFrom(from)) this.want = from;
     else if (isMeasure(measure)) this.picked[this.topic] = measure;
     else if (opener !== undefined) this.opener = this.opener === Number(opener) ? -1 : Number(opener);
@@ -95,9 +95,9 @@ export class Stats {
     el.querySelectorAll('button').forEach((b, i) => { b.setAttribute('aria-pressed', now[i]?.[1] ?? 'false'); });
   }
   private frame(id: MeasureId | null): From {
-    const { topic, want } = this, fits = (from: From): boolean => from === 'league' || (topic !== 'open' && topic !== 'stack' && (id === null || DATA.src[from].hab[id] !== undefined));
+    const { topic, want } = this, fits = (from: From): boolean => from === 'league' || (topic !== 'open' && topic !== 'stack' && topic !== 'trade' && (id === null || DATA.src[from].hab[id] !== undefined));
     const from = fits(want) ? want : 'league', plain = topic === 'guide' || topic === 'about';
-    this.find('.only').textContent = fits('both') || plain ? '' : fits('quick') ? APART : LEAGUE_ONLY;
+    this.find('.only').textContent = fits('both') || plain ? '' : topic === 'trade' ? 'Tetra League only.' : fits('quick') ? APART : LEAGUE_ONLY;
     this.find('.from').hidden = plain;
     this.root.querySelectorAll<HTMLButtonElement>('[data-from]').forEach(b => { const f = b.dataset['from']; b.setAttribute('aria-pressed', String(f === from)); b.disabled = isFrom(f) && !fits(f); });
     this.root.querySelectorAll<HTMLElement>('[data-topic]').forEach(b => { b.setAttribute('aria-current', String(b.dataset['topic'] === topic)); });
@@ -125,6 +125,9 @@ export class Stats {
       this.title(one?.name ?? 'Openers by rank', one?.does ?? 'Share of rounds that start with each opener. Choose one to see how it does.');
       this.find('.side').innerHTML = openerSide(this.opener);
       this.flow.show(stage, { rows: DATA.open.share, only: this.opener, colours: COLOURS, inks: INKS, names: OPENERS.map(o => o.name) });
+    } else if (topic === 'trade') {
+      this.title('Attack or digging?', 'From B up, T-spin chainers attack the most and dig the least at every rank. At S they send 38% more a second than four-liners and clear 33% fewer garbage rows. Each square is the median player of one style.', this.toggles());
+      this.trade.show(stage, source, this.on);
     } else if (topic === 'sample') {
       const ours = total(source.n), what = { league: 'league records', quick: 'Quick Play runs', both: 'records from both modes' }[from];
       this.title('Our sample is not the real spread of ranks', `TETR.IO has ${RANKED.toLocaleString('en')} ranked players and we have ${ours.toLocaleString('en')} ${what}. X is ${String(Math.round((DATA.real[7] ?? 0) / RANKED * 100))}% of players and ${String(Math.round((source.n[7] ?? 0) / ours * 100))}% of ours, so read each rank on its own.`, '<span><i style="background:var(--accent)"></i>All ranked players</span><span><i style="background:var(--stone)"></i>Our sample</span>');
@@ -135,12 +138,13 @@ export class Stats {
     } else if (topic === 'all') { this.title('All numbers', 'Groups smaller than 25 players are left blank in the medians.'); stage.page(table(source, from === 'league')); }
     else { this.title('About the data', ''); stage.page(`<ul>${LIMITS.map(l => `<li>${l}</li>`).join('')}</ul>`); }
   }
+  private toggles(): string { return STYLES.map((s, i) => `<button data-style="${String(i)}" ${pressed(this.on.includes(i))}><i style="--colour:${styleColour(i)}">${TICK}</i><span>${s.name.split(' ').map(w => `<b>${w}</b>`).join(' ')}</span></button>`).join(''); }
   private drawMeasure(id: MeasureId, from: From): void {
     const m: Measure = MEASURES[id], values = DATA.src[from].hab[id] ?? [], boxes = DATA.src[from].box[id], write = (v: number): string => v.toFixed(m.digits);
     const say = from === 'league' ? m.say : `The average goes from ${write(values[0] ?? 0)} at D to ${write(values[7] ?? 0)} at X.`, name = from === 'quick' ? m.name.replace('in a round', 'in a run').replace('Round length', 'Run length') : m.name;
     if (boxes) {
       this.bars = new Bars();
-      this.title(name, `${say} Each box is the middle half of players, with a dark line at the median. Tap a style to hide or show it.`, STYLES.map((s, i) => `<button data-style="${String(i)}" ${pressed(this.on.includes(i))}><i style="--colour:${styleColour(i)}">${TICK}</i><span>${s.name.split(' ').map(w => `<b>${w}</b>`).join(' ')}</span></button>`).join(''));
+      this.title(name, `${say} Each box is the middle half of players, with a dark line at the median. Tap a style to hide or show it.`, this.toggles());
       this.boxes.show(this.stage, id, boxes, this.on);
     } else {
       this.boxes = new Boxes();

@@ -50,6 +50,7 @@ export interface Scene {
   left?: () => number; label: string; note?: string;
   step: (t: number) => void; draw: (pen: Pen, strength: (layer: number) => number) => void;
   tip?: (column: number, layer: number) => string; hit?: (x: number, y: number) => number;
+  free?: { badges: () => readonly (readonly [x: number, y: number])[]; near: (x: number, y: number) => number };
 }
 export class Stage {
   readonly el: HTMLElement; lighting: (layer: number) => void = () => undefined; pick: ((layer: number) => void) | null = null;
@@ -81,13 +82,13 @@ export class Stage {
     this.began = this.last = performance.now(); scene.step(still() ? 1 : 0); this.paint(); this.run();
   }
   private measure(): boolean {
-    const w = this.el.clientWidth, h = this.el.clientHeight, d = Math.min(3, devicePixelRatio), now = [w, h, d, this.scene?.left?.() ?? 0].join();
+    const w = this.el.clientWidth, h = this.el.clientHeight, d = Math.min(3, devicePixelRatio), free = String(this.scene?.free !== undefined), now = [w, h, d, this.scene?.left?.() ?? 0, free].join();
     if (now === this.laid) return false;
     this.pen.width = w; this.pen.height = h; this.pen.slim = w < 600;
     const left = this.scene?.left?.() ?? 0;
-    this.laid = [w, h, d, left].join();
+    this.laid = [w, h, d, left, free].join();
     this.cv.width = Math.round(w * d); this.cv.height = Math.round(h * d); this.c.setTransform(d, 0, 0, d, 0, 0);
-    this.badges.style.left = `${String(left)}px`; this.badges.innerHTML = DATA.ranks.map(r => html`<svg viewBox="0 0 64 64"><use href="#rank${r}"/></svg>`).join('');
+    this.badges.style.left = `${String(left)}px`; this.badges.classList.toggle('free', this.scene?.free !== undefined); this.badges.innerHTML = DATA.ranks.map(r => html`<svg viewBox="0 0 64 64"><use href="#rank${r}"/></svg>`).join('');
     return true;
   }
   private run(): void {
@@ -110,7 +111,8 @@ export class Stage {
     if (!scene) return;
     const left = scene.left?.() ?? 0, wide = (pen.width - left) / 8;
     this.c.clearRect(0, 0, pen.width, pen.height);
-    for (let k = 0; k < 8; k++) if (k === this.column || k % 2 === 0) pen.rect(left + k * wide, 0, wide, pen.height, 'var(--grid)', k === this.column ? 1 : 0.55);
+    if (scene.free) { const at = scene.free.badges(); [...this.badges.children].forEach((b, k) => { const [x, y] = at[k] ?? [-99, -99]; if (b instanceof SVGElement) b.style.transform = `translate(${String(x)}px, ${String(y)}px)`; }); }
+    else for (let k = 0; k < 8; k++) if (k === this.column || k % 2 === 0) pen.rect(left + k * wide, 0, wide, pen.height, 'var(--grid)', k === this.column ? 1 : 0.55);
     scene.draw(pen, i => this.glow[i] ?? 1);
   }
   light(layer: number): void {
@@ -123,13 +125,15 @@ export class Stage {
   private point(e: MouseEvent): void {
     const { scene, pen, tip } = this;
     if (!scene) return;
-    const all = this.el.getBoundingClientRect(), x = e.clientX - all.left, left = scene.left?.() ?? 0, wide = (pen.width - left) / 8, k = Math.floor((x - left) / wide), layer = scene.hit?.(x, e.clientY - all.top) ?? GONE;
+    const all = this.el.getBoundingClientRect(), x = e.clientX - all.left, left = scene.left?.() ?? 0, wide = (pen.width - left) / 8, y = e.clientY - all.top, k = scene.free ? scene.free.near(x, y) : Math.floor((x - left) / wide), layer = scene.hit?.(x, y) ?? GONE;
     this.light(layer);
     const words = k < 0 || k > 7 ? '' : scene.tip?.(k, layer) ?? '', column = words === '' ? GONE : k;
     if (column !== this.column) { this.column = column; this.run(); }
     if (words === this.said) return;
     this.said = words; tip.hidden = words === ''; tip.innerHTML = words;
     if (words === '') return;
+    if (scene.free) { const low = pen.slim ? y < pen.height / 2 : x <= pen.width / 2; tip.style.left = `${String(low ? pen.width - tip.offsetWidth : left + 8)}px`; tip.classList.toggle('low', low); return; }
+    tip.classList.remove('low');
     const wideTip = tip.offsetWidth, right = left + (k + 1) * wide + 8, before = left + k * wide - wideTip - 8;
     tip.style.left = `${String(Math.max(0, before >= 0 && k > 2 ? before : right + wideTip <= pen.width ? right : (pen.width - wideTip) / 2))}px`;
   }

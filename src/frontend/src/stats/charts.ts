@@ -133,3 +133,33 @@ export class Pairs {
     });
   }
 }
+
+interface Dot { k: number; i: number; attack: number; dig: number }
+export class Trade {
+  private weights: number[] | null = null;
+  show(stage: Stage, source: Source, on: readonly number[]): void {
+    const dots: Dot[] = (source.box['aps'] ?? []).flatMap(b => { const dig = source.box['digs']?.find(d => d.t === b.t && d.i === b.i)?.q[1], attack = b.q[1]; return dig === undefined || attack === undefined ? [] : [{ k: N.indexOf(b.t), i: b.i, attack, dig }]; }).sort((a, b) => a.dig - b.dig);
+    const from = this.weights ?? STYLES.map(() => 0), to = STYLES.map((_, i) => (on.includes(i) ? 1 : 0)), first = this.weights === null, centre = N.map((_, k) => { const own = dots.filter(d => d.k === k); return [own.reduce((a, d) => a + Math.log(d.dig), 0) / own.length, own.reduce((a, d) => a + Math.log(d.attack), 0) / own.length] as const; });
+    let spread = first ? 0 : 1;
+    const left = (): number => (stage.slim ? 34 : 46), scale = (v: number, low: number, high: number): number => (v - Math.log(low)) / Math.log(high / low);
+    const across = (v: number): number => left() + scale(v, 0.02, 0.7) * (stage.width - left() - 14), up = (v: number): number => stage.height - 48 - scale(v, 0.1, 3.2) * (stage.height - 78);
+    const spot = ({ k, dig, attack }: Dot): [number, number] => { const [x = 0, y = 0] = centre[k] ?? []; return [across(mix(x, Math.log(dig), spread)), up(mix(y, Math.log(attack), spread))]; };
+    const shown = (): Dot[] => dots.filter(d => (this.weights?.[d.i] ?? 0) > 0.5);
+    const nearest = (x: number, y: number): Dot | undefined => shown().map(d => { const [a, b] = spot(d); return { d, far: Math.hypot(a - x, b - y) }; }).filter(v => v.far < 26).sort((a, b) => a.far - b.far)[0]?.d;
+    const draw = (pen: Pen, strength: (i: number) => number): void => {
+      const { width, height, slim } = pen, base = height - 48, size = slim ? 12 : 16, soft = { small: true, fill: 'var(--soft)' };
+      for (const v of [0.1, 0.2, 0.5, 1, 2]) { pen.rect(left(), up(Math.log(v)) - 0.5, width - left(), 1, 'var(--line)', 0.6); pen.write(String(v), left() - 8, up(Math.log(v)) + 5, { ...soft, align: 'right' }); }
+      for (const v of [0.02, 0.05, 0.1, 0.2, 0.5]) { pen.rect(across(Math.log(v)) - 0.5, 18, 1, base - 18, 'var(--line)', 0.6); pen.write(String(v), across(Math.log(v)), base + 18, soft); }
+      pen.write('Attack a second', 0, 12, { ...soft, align: 'left' }); pen.write('Garbage rows cleared a second', width - 2, height - 8, { ...soft, align: 'right' });
+      N.forEach((_, k) => { const own = shown().filter(d => d.k === k).map(spot); if (own.length > 1) pen.stroke(`M${own.map(p => p.join(' ')).join('L')}`, 'var(--soft)', 2, 0.5); });
+      for (const d of dots) { const weight = this.weights?.[d.i] ?? 0, [x, y] = spot(d); if (weight > 0.01) pen.within(strength(d.i), () => { pen.bar(x - size / 2, y - size / 2, size, size, styleColour(d.i), 1, weight); }); }
+    };
+    stage.play({
+      left, draw, label: N.map((r, k) => `${r}: ${dots.filter(d => d.k === k && on.includes(d.i)).map(d => `${STYLES[d.i]?.name ?? ''} attack ${d.attack.toFixed(2)}, rows ${d.dig.toFixed(2)}`).join('; ')}`).join('. '), note: on.length === 0 ? 'Turn on a style above to see its players.' : '',
+      step: t => { this.weights = to.map((v, i) => mix(from[i] ?? 0, v, t)); if (first) { this.weights = to; spread = bounce(t, 0); } },
+      free: { badges: () => { const side = stage.slim ? 22 : 30; return N.map((_, k) => { const d = shown().find(v => v.k === k), [x, y] = d ? spot(d) : [-99, -99]; return [x - left() - side - (stage.slim ? 9 : 13), y - side / 2] as const; }); }, near: (x, y) => nearest(x, y)?.k ?? -1 },
+      hit: (x, y) => nearest(x, y)?.i ?? -1,
+      tip: (k, layer) => `<b>${rankName(k)}</b><table><tr><th></th><th>Attack</th><th>Rows</th></tr>${shown().filter(d => d.k === k).sort((a, b) => a.i - b.i).map(d => `<tr${d.i === layer ? ' class="this"' : ''}><td><i style="background:${styleColour(d.i)}"></i>${STYLES[d.i]?.name ?? ''}</td><td>${d.attack.toFixed(2)}</td><td>${d.dig.toFixed(2)}</td></tr>`).join('')}</table>`,
+    });
+  }
+}

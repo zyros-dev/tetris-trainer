@@ -43,6 +43,7 @@ export const TOPICS = [
   { id: 'attack', name: 'Attack', measures: ['app', 'aps', 'ts1', 'ts2', 'ts3', 'c_allspin', 'c_quad', 'early', 'b2b', 'a_surge', 'spike', 'combotop'] },
   { id: 'stack', name: 'Stacking', measures: ['holes', 'clean', 'height', 'danger', 'wellside', 'wellmid'] },
   { id: 'garbage', name: 'Garbage', measures: ['digs', 'harv', 'recv', 'dug', 'dugshare', 'length'] },
+  { id: 'trade', name: 'Attack or digging?', measures: [] },
   { id: 'open', name: 'Openers', measures: [] },
 ] as const satisfies readonly { id: string; name: string; measures: readonly MeasureId[] }[];
 export type Topic = (typeof TOPICS)[number];
@@ -76,6 +77,7 @@ export const LIMITS: readonly string[] = [
   'League matches were rebuilt piece by piece. Quick Play runs can’t be, so they only have the totals TETR.IO saves. Stacking, openers and a few other measures are league only.',
   'Styles come from grouping similar league players automatically. Quick Play styles are estimated from the mix of line clears, a method that gives the same answer for 87% of league players.',
   'Many players sit between two styles. Splitting a league player’s rounds into two halves gives the same style 60% to 73% of the time from C to SS, against 30% to 45% by chance.',
+  'From D to SS, pieces a second separates the ranks best, then attack per piece. Adding garbage cleared per piece to those two barely improves the prediction.',
   'Plain singles, doubles and triples send about 0.3 to 0.7 more attack in Quick Play, so attack isn’t directly comparable between the modes.',
   'Combined puts every record in one pool. League is most of it at D, C and X, and 58% to 69% from B to U.',
   'The ranks contain different people. None of this proves that changing style raises a player’s rank. Quick Play players are grouped by their league rank.',

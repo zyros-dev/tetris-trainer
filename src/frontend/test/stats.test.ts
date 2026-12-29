@@ -23,3 +23,10 @@ test('the shares add up and every measure has its numbers', () => {
   for (const r of DATA.open.share) { assert.strictEqual(r.length, OPENERS.length); assert.closeTo(r.reduce((a, b) => a + b, 0), 100, 0.5); }
   for (const id of Object.keys(MEASURES)) assert.strictEqual(DATA.src.league.hab[id]?.length, 8, id);
 });
+test('from B up, T-spin chainers attack the most and dig the least', () => {
+  const { aps = [], digs = [] } = DATA.src.league.box;
+  for (const t of DATA.ranks.slice(2)) {
+    const order = (from: typeof aps): number[] => from.filter(b => b.t === t).sort((a, b) => (a.q[1] ?? 0) - (b.q[1] ?? 0)).map(b => b.i);
+    assert.strictEqual(order(aps).at(-1), 4, t); assert.strictEqual(order(digs)[0], 4, t);
+  }
+});
